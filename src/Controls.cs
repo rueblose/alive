@@ -2078,6 +2078,18 @@ namespace AbletonManager
             }
 
             /// <summary>
+            /// A thin hairline between groups. The standard separator is a two-tone etched line
+            /// in Windows colours, which on a dark menu reads as a light stripe.
+            /// </summary>
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int inset = (int)Math.Round(10f * Theme.Dpi);
+                int y = e.Item.Height / 2;
+                using (Pen pen = new Pen(Theme.Hairline, 1f))
+                    e.Graphics.DrawLine(pen, inset, y, e.Item.Width - inset, y);
+            }
+
+            /// <summary>
             /// Our own tick instead of the system one — the standard one draws a raised square
             /// in Windows colours and is barely visible on a dark background.
             /// </summary>

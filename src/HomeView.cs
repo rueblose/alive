@@ -1327,6 +1327,8 @@ namespace AbletonManager
                 m.Items.Add(player);
             }
 
+            m.Items.Add(new ToolStripSeparator());
+
             ToolStripMenuItem pin = new ToolStripMenuItem(
                 HomeStore.IsPinned(s.Path) ? "Unpin" : "Pin project");
             pin.Checked = HomeStore.IsPinned(s.Path);
@@ -1358,6 +1360,8 @@ namespace AbletonManager
             details.Click += delegate { if (DetailsRequested != null) DetailsRequested(s); };
             m.Items.Add(details);
 
+            m.Items.Add(new ToolStripSeparator());
+
             ToolStripMenuItem rescue = new ToolStripMenuItem("Rescue project…");
             rescue.ShortcutKeyDisplayString = "Ctrl+R";
             rescue.Click += delegate { if (RescueRequested != null) RescueRequested(s); };
@@ -1367,6 +1371,8 @@ namespace AbletonManager
             export.ShortcutKeyDisplayString = "Ctrl+E";
             export.Click += delegate { if (ExportRequested != null) ExportRequested(s); };
             m.Items.Add(export);
+
+            m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem reveal = new ToolStripMenuItem("Show in Explorer");
             reveal.ShortcutKeyDisplayString = "Shift+Enter";

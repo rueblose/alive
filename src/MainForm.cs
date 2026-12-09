@@ -1686,6 +1686,11 @@ namespace AbletonManager
                 e.Handled = e.SuppressKeyPress = true;
             }
             else if (e.Control && e.KeyCode == Keys.N) { NewProject(); e.Handled = true; }
+            else if (e.Control && e.Shift && e.KeyCode == Keys.T && !typing && SetsDomain)
+            {
+                ManageTags();
+                e.Handled = e.SuppressKeyPress = true;
+            }
             else if (e.Control && e.KeyCode == Keys.T && !typing && SetsDomain)
             {
                 if (TableView && SelectedProjectDirs().Count > 1) EditTagsBulk();
@@ -3309,8 +3314,11 @@ namespace AbletonManager
             m.Items.Add(tags);
 
             ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
+            manage.ShortcutKeyDisplayString = "Ctrl+Shift+T";
             manage.Click += delegate { ManageTags(); };
             m.Items.Add(manage);
+
+            m.Items.Add(new ToolStripSeparator());
 
             bool anyUnpinned = false, anyPinned = false;
             foreach (SetEntry s in sets)
@@ -3329,6 +3337,8 @@ namespace AbletonManager
                 unpin.Click += delegate { SetPinnedBulk(sets, false); };
                 m.Items.Add(unpin);
             }
+
+            m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem copy = new ToolStripMenuItem("Copy paths");
             copy.Click += delegate
@@ -3532,6 +3542,11 @@ namespace AbletonManager
                 m.Items.Add(player);
             }
 
+            // Four short groups instead of one long column: listen, organise, files, where it
+            // lies. The library-wide tag rename lives in the several-rows menu and on
+            // Ctrl+Shift+T, not here: it is not about this one row.
+            m.Items.Add(new ToolStripSeparator());
+
             ToolStripMenuItem pin = new ToolStripMenuItem(
                 HomeStore.IsPinned(s.Path) ? "Unpin" : "Pin project");
             pin.Checked = HomeStore.IsPinned(s.Path);
@@ -3547,9 +3562,7 @@ namespace AbletonManager
             notes.Click += delegate { EditNotes(s); };
             m.Items.Add(notes);
 
-            ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
-            manage.Click += delegate { ManageTags(); };
-            m.Items.Add(manage);
+            m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem rescue = new ToolStripMenuItem("Rescue project…");
             rescue.ShortcutKeyDisplayString = "Ctrl+R";
@@ -3560,6 +3573,8 @@ namespace AbletonManager
             export.ShortcutKeyDisplayString = "Ctrl+E";
             export.Click += delegate { CollectSet(s); };
             m.Items.Add(export);
+
+            m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem reveal = new ToolStripMenuItem("Show in Explorer");
             reveal.ShortcutKeyDisplayString = "Shift+Enter";
