@@ -361,6 +361,12 @@ namespace AbletonManager
 
         public event Action<string> Picked;
 
+        /// <summary>What the pill says, if not the tag itself — the bulk editor adds how many
+        /// of the selected projects carry it. Picked still gets the bare tag.</summary>
+        public Func<string, string> Label;
+
+        string LabelOf(string item) { return Label != null ? Label(item) : item; }
+
         // ponytail: extra rows are simply not shown — scrolling will only be needed here if the
         // tags grow well past a dozen.
         public int MaxRows = 2;
@@ -393,7 +399,7 @@ namespace AbletonManager
             int x = 0, y = 0, row = 0;
             foreach (string item in _items)
             {
-                int w = TextRenderer.MeasureText(item, Font, new Size(short.MaxValue, ChipH),
+                int w = TextRenderer.MeasureText(LabelOf(item), Font, new Size(short.MaxValue, ChipH),
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + ChipPadX * 2;
                 if (x > 0 && x + w > Width)
                 {
@@ -451,7 +457,7 @@ namespace AbletonManager
                 // project's tags yet, merely what can be added.
                 Theme.FillRound(g, c, c.Height / 2f,
                                 Color.FromArgb(hot ? 0x3D : 0x22, 0xFF, 0xFF, 0xFF));
-                Chrome.DrawText(g, _items[i], Font,
+                Chrome.DrawText(g, LabelOf(_items[i]), Font,
                                 new Rectangle(c.X, c.Y + Chrome.PillTop(g, Font, c.Height), c.Width, c.Height),
                                 hot ? Theme.Text : Theme.TextDim, Chrome.PillText);
             }

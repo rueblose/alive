@@ -185,6 +185,81 @@ namespace AbletonManager
             if (Changed != null) Changed();
         }
 
+        /// <summary>
+        /// One edit for many projects at once: add these tags, take those off, leave the rest of
+        /// each project's tags and its note as they are. A tag in both lists is added — the
+        /// dialog does not let that happen, this is only so the result is defined. One write of
+        /// notes.cfg for the whole batch, not one per project. Returns how many projects
+        /// actually changed.
+        /// </summary>
+        public static int EditTags(IEnumerable<string> dirs, IEnumerable<string> add, IEnumerable<string> remove)
+        {
+            Load();
+            List<string> plus = new List<string>(), minus = new List<string>();
+            if (add != null)
+                foreach (string t in add)
+                {
+                    string tag = (t ?? "").Trim();
+                    if (tag.Length > 0 && !Has(plus, tag)) plus.Add(tag);
+                }
+            if (remove != null)
+                foreach (string t in remove)
+                {
+                    string tag = (t ?? "").Trim();
+                    if (tag.Length > 0 && !Has(plus, tag) && !Has(minus, tag)) minus.Add(tag);
+                }
+
+            int changed = 0;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in dirs)
+            {
+                if (string.IsNullOrEmpty(dir) || !seen.Add(dir)) continue;
+                Entry e = Slot(dir);
+                bool touched = false;
+                for (int i = e.Tags.Count - 1; i >= 0; i--)
+                    if (Has(minus, e.Tags[i])) { e.Tags.RemoveAt(i); touched = true; }
+                foreach (string tag in plus)
+                    if (!Has(e.Tags, tag)) { e.Tags.Add(tag); touched = true; }
+                if (e.Empty) _byDir.Remove(dir);
+                if (touched) changed++;
+            }
+
+            if (changed > 0)
+            {
+                Save();
+                if (Changed != null) Changed();
+            }
+            return changed;
+        }
+
+        /// <summary>How many of these project folders carry each tag — for the bulk editor,
+        /// which shows what is already on the selection. Most used first.</summary>
+        public static List<KeyValuePair<string, int>> TagCounts(IEnumerable<string> dirs)
+        {
+            Load();
+            List<KeyValuePair<string, int>> result = new List<KeyValuePair<string, int>>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in dirs)
+            {
+                Entry e;
+                if (string.IsNullOrEmpty(dir) || !seen.Add(dir) || !_byDir.TryGetValue(dir, out e)) continue;
+                foreach (string tag in e.Tags)
+                {
+                    int at = -1;
+                    for (int i = 0; i < result.Count; i++)
+                        if (string.Equals(result[i].Key, tag, StringComparison.CurrentCultureIgnoreCase)) { at = i; break; }
+                    if (at < 0) result.Add(new KeyValuePair<string, int>(tag, 1));
+                    else result[at] = new KeyValuePair<string, int>(result[at].Key, result[at].Value + 1);
+                }
+            }
+            result.Sort(delegate (KeyValuePair<string, int> a, KeyValuePair<string, int> b)
+            {
+                int c = b.Value.CompareTo(a.Value);
+                return c != 0 ? c : string.Compare(a.Key, b.Key, StringComparison.CurrentCultureIgnoreCase);
+            });
+            return result;
+        }
+
         /// <summary>Parses the string "drum, vocal, beat" into tags.</summary>
         public static List<string> ParseTags(string text)
         {

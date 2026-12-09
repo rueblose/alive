@@ -203,6 +203,20 @@ namespace AbletonManager
         public bool ShowPlayButton;
 
         /// <summary>
+        /// Ctrl+click and Shift+click (and Shift+arrows, Ctrl+A) pick several rows at once — for
+        /// edits that go to many projects in one go, tagging first of all. Off on the lists
+        /// where only one row makes sense (samples, plugins).
+        ///
+        /// _selected stays the one "current" row: the details panel, Enter and Space follow it
+        /// exactly as before, so nothing that knew only one row changes. The others lie in
+        /// _marked, which is empty while one row is selected.
+        /// </summary>
+        public bool MultiSelect;
+
+        readonly HashSet<RowData> _marked = new HashSet<RowData>();
+        int _anchor = -1;      // where a Shift range starts from
+
+        /// <summary>
         /// The gap to the right of a row's pill (px). When set, the pills end at Width -
         /// PillRightGap, and the vertical scrollbar is centred exactly in that space between
         /// the selection pill and the right edge of the control.
@@ -506,6 +520,8 @@ namespace AbletonManager
             _scrollTarget = _scrollCurrent = 0;
             if (_scroller != null) _scroller.SyncPosition(0);
             _selected = -1;
+            _marked.Clear();
+            _anchor = -1;
             _hot = -1;
             ClampScroll();
             ClampScrollX();
@@ -536,11 +552,134 @@ namespace AbletonManager
             {
                 if (!match(_rows[i])) continue;
                 _selected = i;
+                _anchor = i;
+                _marked.Clear();
                 EnsureVisible(i);
                 Invalidate();
                 if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
                 return;
             }
+        }
+
+        /// <summary>Is row i selected — the current one or one of the others picked with it.</summary>
+        public bool IsSelected(int i)
+        {
+            if (i < 0 || i >= _rows.Count) return false;
+            return i == _selected || _marked.Contains(_rows[i]);
+        }
+
+        /// <summary>How many rows are selected: 0, 1 or more.</summary>
+        public int SelectionCount
+        {
+            get
+            {
+                if (_marked.Count > 0) return _marked.Count;
+                return _selected >= 0 && _selected < _rows.Count ? 1 : 0;
+            }
+        }
+
+        /// <summary>Every selected row, in list order. One row (or none) when nothing extra is
+        /// picked.</summary>
+        public List<RowData> SelectedRows
+        {
+            get
+            {
+                List<RowData> list = new List<RowData>();
+                for (int i = 0; i < _rows.Count; i++)
+                    if (IsSelected(i)) list.Add(_rows[i]);
+                return list;
+            }
+        }
+
+        public void SelectAll()
+        {
+            if (!MultiSelect || _rows.Count == 0) return;
+            _marked.Clear();
+            foreach (RowData r in _rows) _marked.Add(r);
+            if (_selected < 0) { _selected = 0; _anchor = 0; }
+            if (_rows.Count == 1) _marked.Clear();
+            Invalidate();
+            if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>Drop the extra rows and keep only the current one. false if there was
+        /// nothing extra to drop.</summary>
+        public bool CollapseSelection()
+        {
+            if (_marked.Count == 0) return false;
+            _marked.Clear();
+            _anchor = _selected;
+            Invalidate();
+            if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+            return true;
+        }
+
+        /// <summary>
+        /// Put a multi-row selection back after the list was rebuilt (SetRows clears it).
+        /// current — which of the matching rows becomes the current one; the first match if none
+        /// does. Does not scroll: the caller restores the scroll position itself.
+        /// </summary>
+        public void SelectRows(Predicate<RowData> match, Predicate<RowData> current)
+        {
+            _marked.Clear();
+            int cur = -1, first = -1;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                if (!match(_rows[i])) continue;
+                _marked.Add(_rows[i]);
+                if (first < 0) first = i;
+                if (cur < 0 && current != null && current(_rows[i])) cur = i;
+            }
+            if (cur < 0) cur = first;
+            _selected = cur;
+            _anchor = cur;
+            if (_marked.Count <= 1) _marked.Clear();
+            Invalidate();
+            if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+        }
+
+        /// <summary>Shift: rows from the anchor to idx become the selection, idx the current
+        /// one.</summary>
+        void SelectRange(int idx)
+        {
+            int from = _anchor >= 0 && _anchor < _rows.Count ? _anchor
+                     : (_selected >= 0 ? _selected : idx);
+            _anchor = from;
+            _marked.Clear();
+            int lo = Math.Min(from, idx), hi = Math.Max(from, idx);
+            for (int i = lo; i <= hi; i++) _marked.Add(_rows[i]);
+            if (_marked.Count <= 1) _marked.Clear();
+            _selected = idx;
+        }
+
+        /// <summary>Ctrl: row idx joins the selection or leaves it.</summary>
+        void ToggleRow(int idx)
+        {
+            if (_marked.Count == 0 && _selected >= 0 && _selected < _rows.Count)
+                _marked.Add(_rows[_selected]);
+
+            RowData row = _rows[idx];
+            if (_marked.Contains(row) || (_marked.Count == 0 && idx == _selected))
+            {
+                if (_marked.Count <= 1) { _marked.Clear(); _anchor = idx; return; }   // the last one stays
+                _marked.Remove(row);
+                if (idx == _selected)
+                {
+                    // The current row left — the nearest one still selected takes its place.
+                    int best = -1;
+                    for (int i = 0; i < _rows.Count; i++)
+                        if (_marked.Contains(_rows[i]) && (best < 0 || Math.Abs(i - idx) < Math.Abs(best - idx)))
+                            best = i;
+                    _selected = best;
+                }
+            }
+            else
+            {
+                _marked.Add(row);
+                _selected = idx;
+            }
+            _anchor = idx;
+            if (_marked.Count <= 1) _marked.Clear();
         }
 
         /// <summary>
@@ -1156,10 +1295,13 @@ namespace AbletonManager
             if (e.Button == MouseButtons.Right)
             {
                 // A right click on a row selects it and passes the menu outward — as in
-                // Explorer.
-                if (idx >= 0 && idx != _selected)
+                // Explorer. A row already among several selected keeps them all: the menu is
+                // then for all of them.
+                if (idx >= 0 && !IsSelected(idx))
                 {
                     _selected = idx;
+                    _anchor = idx;
+                    _marked.Clear();
                     Invalidate();
                     if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
                 }
@@ -1216,9 +1358,22 @@ namespace AbletonManager
                 if (RowCheckedChanged != null) RowCheckedChanged(idx);
                 return;
             }
-            if (idx >= 0 && idx != _selected)
+            if (idx >= 0 && MultiSelect && e.Button == MouseButtons.Left
+                && (ModifierKeys & (Keys.Control | Keys.Shift)) != 0)
+            {
+                if ((ModifierKeys & Keys.Shift) != 0) SelectRange(idx);
+                else ToggleRow(idx);
+                Invalidate();
+                if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+                base.OnMouseDown(e);
+                return;
+            }
+
+            if (idx >= 0 && (idx != _selected || _marked.Count > 0))
             {
                 _selected = idx;
+                _anchor = idx;
+                _marked.Clear();
                 Invalidate();
                 if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
             }
@@ -1344,7 +1499,7 @@ namespace AbletonManager
             else if (e.KeyCode == Keys.End) step = _rows.Count;
             else if (e.KeyCode == Keys.Home) step = -_rows.Count;
 
-            if (step != 0 && MoveSelection(step)) e.Handled = true;
+            if (step != 0 && MoveSelection(step, e.Shift)) e.Handled = true;
             base.OnKeyDown(e);
         }
 
@@ -1358,8 +1513,10 @@ namespace AbletonManager
         /// </summary>
         public void SelectIndex(int idx)
         {
-            if (idx < 0 || idx >= _rows.Count || idx == _selected) return;
+            if (idx < 0 || idx >= _rows.Count || (idx == _selected && _marked.Count == 0)) return;
             _selected = idx;
+            _anchor = idx;
+            _marked.Clear();
             Invalidate();
             if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
         }
@@ -1376,15 +1533,30 @@ namespace AbletonManager
         /// not be passed on into focus navigation: that would carry the selection into a
         /// neighbouring control.
         /// </summary>
-        public bool MoveSelection(int step)
+        public bool MoveSelection(int step) { return MoveSelection(step, false); }
+
+        /// <summary>extend — Shift held: the rows passed over join the selection (from the
+        /// anchor to the new current row), as in Explorer.</summary>
+        public bool MoveSelection(int step, bool extend)
         {
             if (_rows.Count == 0) return false;
             // With nothing selected the walk starts just above the first row: Down lands on it
             // rather than on the second, and End on the last.
             int want = Math.Max(0, Math.Min(_rows.Count - 1, (_selected < 0 ? -1 : _selected) + step));
-            if (want != _selected)
+            if (extend && MultiSelect && _selected >= 0)
+            {
+                if (want != _selected)
+                {
+                    SelectRange(want);
+                    Invalidate();
+                    if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+                }
+            }
+            else if (want != _selected || _marked.Count > 0)
             {
                 _selected = want;
+                _anchor = want;
+                _marked.Clear();
                 Invalidate();
                 if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
             }
@@ -1500,12 +1672,12 @@ namespace AbletonManager
                     // On an already selected row the hover fill is not wanted — it has an
                     // outline of its own as it is, and a fill on top of that argued with the
                     // text.
-                    if (i != _selected && hoverFactor > 0.001f)
+                    if (!IsSelected(i) && hoverFactor > 0.001f)
                     {
                         Color c = Color.FromArgb((int)Math.Round(hoverFactor * Theme.RowHover.A * entrance), Theme.RowHover);
                         Theme.FillRound(g, pill, pillH / 2f, c);
                     }
-                    if (i == _selected)
+                    if (IsSelected(i))
                     {
                         // Selection in ordinary light, outline only: a fill argued with the
                         // row's text, and the colour itself does not depend on the choice of
@@ -1536,7 +1708,7 @@ namespace AbletonManager
                         int topAnim = top + offsetY;
                         RowData row = _rows[i];
                         bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
-                        bool bright = i == _selected;
+                        bool bright = IsSelected(i);
 
                         for (int c = 1; c < _columns.Count && c < row.Cells.Length; c++)
                         {
@@ -1575,7 +1747,7 @@ namespace AbletonManager
                         int topAnim = top + offsetY;
                         RowData row = _rows[i];
                         bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
-                        bool bright = i == _selected;
+                        bool bright = IsSelected(i);
 
                         if (ShowCheckboxes) PaintCheckbox(g, topAnim, rowH, row.Checked);
                         if (ShowPinIndicator && (row.Pinned || i == _hot))

@@ -50,7 +50,8 @@ you saved on it.
 - **Filters** (`F`): date, Live version, key, number of tracks and plugins, missing files, renders.
   **Search** with `Ctrl F`. Pick the columns you want.
 - **Tags and notes** (`Ctrl T`). They belong to the project folder, so they survive the day
-  `final 3.als` appears.
+  `final 3.als` appears. Select several sets with `Ctrl`/`Shift`+click or `Ctrl A` and
+  `Ctrl T` adds or removes tags on all of them at once.
 - New sets show up on their own, no rescan needed.
 
 <img src="docs/img/filters.png" alt="Filters" width="560">
