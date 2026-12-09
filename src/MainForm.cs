@@ -277,7 +277,7 @@ namespace AbletonManager
         // neighbour that comes later in the catalog, and in a jumbled list such a one is found
         // too early.
         static readonly string[] DefaultSetCols =
-            { "Set", "Modified", "BPM", "PluginCount", "FileCount", "Tags", "Size"};
+            { "Set", "Modified", "BPM", "PluginCount", "FileCount", "Tags", "Todo", "Size"};
 
         static List<ColDef> BuildCatalog()
         {
@@ -374,6 +374,26 @@ namespace AbletonManager
                         bool ea = ta.Length == 0, eb = tb.Length == 0;
                         if (ea != eb) return ea ? 1 : -1;
                         return string.Compare(ta, tb, StringComparison.CurrentCultureIgnoreCase);
+                    } });
+
+            // To-dos from the note ("[ ] fix sub" lines): ticked / all. Sorted by what is
+            // still open, most first — the column answers "what needs work"; projects without
+            // to-dos go to the end.
+            c.Add(new ColDef {
+                Id = "Todo", En = "To-do", Width = 90, Right = true,
+                Text = delegate (SetEntry s)
+                    {
+                        int d, t;
+                        ProjectMeta.TaskCounts(s.ProjectDir, out d, out t);
+                        return t > 0 ? d + "/" + t : "";
+                    },
+                Sort = delegate (SetEntry a, SetEntry b)
+                    {
+                        int da, ta, db, tb;
+                        ProjectMeta.TaskCounts(a.ProjectDir, out da, out ta);
+                        ProjectMeta.TaskCounts(b.ProjectDir, out db, out tb);
+                        if ((ta == 0) != (tb == 0)) return ta == 0 ? 1 : -1;
+                        return (tb - db).CompareTo(ta - da);
                     } });
 
             // The weight of the whole project folder rather than of one .als: the set itself
@@ -921,6 +941,7 @@ namespace AbletonManager
             _detail.LibraryFolderRequested += OnLibraryFolderRequested;
             _detail.WaveClicked += OnWaveClicked;
             _detail.NotesRequested += EditNotes;
+            _detail.TaskToggled += RefreshTodoCells;
             _detail.PreviewVolume = _settings.PreviewVolume;
             // Kept in the settings, written with them when the window closes.
             _detail.PreviewVolumeChanged += delegate (float v) { _settings.PreviewVolume = v; _preview.Volume = v; };
@@ -937,6 +958,7 @@ namespace AbletonManager
             _home.PinnedFirst = _settings.PinnedFirst;
             _home.PinnedFirstToggled += delegate { PinnedFirstChanged(_home.PinnedFirst); };
             _home.Index = _index;
+            _filter.HiddenTags.AddRange(ProjectMeta.ParseTags(_settings.HiddenTags));
             _home.SetFilter = _filter;
             _home.GroupByFolder = _settings.GroupByFolder;
             _home.Loader = _arrangements;
@@ -1019,7 +1041,7 @@ namespace AbletonManager
 
         void ResetSearchAndFilters()
         {
-            if (SetsDomain) _filter.Clear();
+            if (SetsDomain) { _filter.Clear(); RememberHiddenTags(); }
             else if (PluginsDomain) _pluginFilterObj.Clear();
             else { _lens = SampleLens.All; _sampleSortId = null; }
             UpdateFiltersButton();
@@ -2726,7 +2748,7 @@ namespace AbletonManager
             _search.Box.Text = "";
             if (!_filter.IsEmpty)
             {
-                _filter.Clear();
+                _filter.Clear(); RememberHiddenTags();
                 UpdateFiltersButton();
             }
 
@@ -3020,9 +3042,18 @@ namespace AbletonManager
                 };
                 d.ShowDialog(this);
                 _filter.CopyFrom(d.Result);
+                RememberHiddenTags();
                 UpdateFiltersButton();
                 Refill(false);
             }
+        }
+
+        void RememberHiddenTags()
+        {
+            string v = ProjectMeta.JoinTags(_filter.HiddenTags);
+            if (v == _settings.HiddenTags) return;
+            _settings.HiddenTags = v;
+            _settings.Save();
         }
 
         void EditPluginFilters()
@@ -3277,6 +3308,10 @@ namespace AbletonManager
             tags.Click += delegate { EditTagsBulk(); };
             m.Items.Add(tags);
 
+            ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
+            manage.Click += delegate { ManageTags(); };
+            m.Items.Add(manage);
+
             bool anyUnpinned = false, anyPinned = false;
             foreach (SetEntry s in sets)
             {
@@ -3305,6 +3340,56 @@ namespace AbletonManager
             m.Items.Add(copy);
 
             m.Show(_list, at);
+        }
+
+        /// <summary>The library-wide tag list: rename, merge, remove. The tag filters follow a
+        /// rename, or a filter on the old name would quietly match nothing.</summary>
+        void ManageTags()
+        {
+            using (ManageTagsDialog d = new ManageTagsDialog())
+            {
+                d.ShowDialog(this);
+                if (!d.AnyChange) return;
+                foreach (KeyValuePair<string, string> r in d.Renames)
+                {
+                    RenameInList(_filter.Tags, r.Key, r.Value);
+                    RenameInList(_filter.HiddenTags, r.Key, r.Value);
+                }
+                RememberHiddenTags();
+                UpdateFiltersButton();
+                RefillPreservingView();
+            }
+        }
+
+        static void RenameInList(List<string> list, string from, string to)
+        {
+            bool had = false;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (string.Equals(list[i], from, StringComparison.CurrentCultureIgnoreCase)) { list.RemoveAt(i); had = true; }
+            if (!had || to == null) return;
+            foreach (string t in list)
+                if (string.Equals(t, to, StringComparison.CurrentCultureIgnoreCase)) return;
+            list.Add(to);
+        }
+
+        /// <summary>A to-do was ticked in the panel: only the To-do cells of that project's rows
+        /// change, without rebuilding the list (that would also reset the panel's
+        /// scroll).</summary>
+        void RefreshTodoCells(SetEntry changed)
+        {
+            if (changed == null || !SetsDomain) return;
+            for (int c = 0; c < _setVisible.Count; c++)
+            {
+                if (_setVisible[c].Id != "Todo") continue;
+                foreach (RowData r in _list.Rows)
+                {
+                    SetEntry s = r.Tag as SetEntry;
+                    if (s != null && c < r.Cells.Length
+                        && string.Equals(s.ProjectDir, changed.ProjectDir, StringComparison.OrdinalIgnoreCase))
+                        r.Cells[c] = _setVisible[c].Text(s);
+                }
+            }
+            _list.Invalidate();
         }
 
         void SetPinnedBulk(List<SetEntry> sets, bool pinned)
@@ -3461,6 +3546,10 @@ namespace AbletonManager
             notes.ShortcutKeyDisplayString = "Ctrl+T";
             notes.Click += delegate { EditNotes(s); };
             m.Items.Add(notes);
+
+            ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
+            manage.Click += delegate { ManageTags(); };
+            m.Items.Add(manage);
 
             ToolStripMenuItem rescue = new ToolStripMenuItem("Rescue project…");
             rescue.ShortcutKeyDisplayString = "Ctrl+R";
@@ -3679,7 +3768,7 @@ namespace AbletonManager
                 if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
                 {
                     _search.Box.Text = "";
-                    _filter.Clear();
+                    _filter.Clear(); RememberHiddenTags();
                     UpdateFiltersButton();
                     Refill();
                 }
@@ -3700,7 +3789,7 @@ namespace AbletonManager
                 if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
                 {
                     _search.Box.Text = "";
-                    _filter.Clear();
+                    _filter.Clear(); RememberHiddenTags();
                     UpdateFiltersButton();
                     Refill();
                 }

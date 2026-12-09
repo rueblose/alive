@@ -260,6 +260,114 @@ namespace AbletonManager
             return result;
         }
 
+        // ------------------------------------------------------------------- to-dos
+
+        /// <summary>
+        /// A to-do is simply a line of the note that starts with "[ ]" or "[x]" (a leading "- "
+        /// or "* " is allowed, as in Markdown). No separate list and no new file: the note stays
+        /// plain text, readable and editable as before, and the checkboxes are just a way of
+        /// showing it.
+        /// </summary>
+        public static bool ParseTask(string line, out bool done, out string text)
+        {
+            done = false;
+            text = null;
+            if (line == null) return false;
+            int i = 0;
+            while (i < line.Length && (line[i] == ' ' || line[i] == '\t')) i++;
+            if (i + 1 < line.Length && (line[i] == '-' || line[i] == '*') && line[i + 1] == ' ') i += 2;
+            if (i + 3 > line.Length) return false;
+            if (line[i] != '[' || line[i + 2] != ']') return false;
+            char m = line[i + 1];
+            if (m == ' ') done = false;
+            else if (m == 'x' || m == 'X') done = true;
+            else return false;
+            text = line.Substring(i + 3).Trim();
+            return true;
+        }
+
+        public static string[] NoteLines(string note)
+        {
+            return (note ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        }
+
+        /// <summary>How many to-dos the project's note has and how many are ticked.</summary>
+        public static void TaskCounts(string dir, out int done, out int total)
+        {
+            done = total = 0;
+            foreach (string line in NoteLines(NoteOf(dir)))
+            {
+                bool d; string t;
+                if (!ParseTask(line, out d, out t)) continue;
+                total++;
+                if (d) done++;
+            }
+        }
+
+        /// <summary>Tick or untick the to-do on line lineIndex of the note — only the mark
+        /// inside the brackets changes.</summary>
+        public static void ToggleTask(string dir, int lineIndex)
+        {
+            Load();
+            Entry e;
+            if (string.IsNullOrEmpty(dir) || !_byDir.TryGetValue(dir, out e)) return;
+            string[] lines = NoteLines(e.Note);
+            if (lineIndex < 0 || lineIndex >= lines.Length) return;
+            bool d; string t;
+            if (!ParseTask(lines[lineIndex], out d, out t)) return;
+            string line = lines[lineIndex];
+            int at = line.IndexOf('[');
+            lines[lineIndex] = line.Substring(0, at + 1) + (d ? " " : "x") + line.Substring(at + 2);
+            e.Note = string.Join("\r\n", lines);
+            Save();
+            if (Changed != null) Changed();
+        }
+
+        /// <summary>Every project folder that has any tags or a note.</summary>
+        public static List<string> AllDirs()
+        {
+            Load();
+            return new List<string>(_byDir.Keys);
+        }
+
+        /// <summary>
+        /// Rename a tag on every project. If the new name is already a tag, the two merge: a
+        /// project that had both keeps one. A change of case alone ("Wip" to "wip") is a rename
+        /// too. Returns how many projects changed.
+        /// </summary>
+        public static int RenameTag(string from, string to)
+        {
+            Load();
+            from = (from ?? "").Trim();
+            to = (to ?? "").Trim().Replace(",", " ").Trim();
+            if (from.Length == 0 || to.Length == 0 || from == to) return 0;
+
+            int changed = 0;
+            foreach (Entry e in _byDir.Values)
+            {
+                int at = -1;
+                for (int i = 0; i < e.Tags.Count; i++)
+                    if (string.Equals(e.Tags[i], from, StringComparison.CurrentCultureIgnoreCase)) { at = i; break; }
+                if (at < 0) continue;
+                if (e.Tags[at] == to) continue;
+
+                // The new name may already be on this project under another spelling — then
+                // the old one simply goes.
+                int dup = -1;
+                for (int i = 0; i < e.Tags.Count; i++)
+                    if (i != at && string.Equals(e.Tags[i], to, StringComparison.CurrentCultureIgnoreCase)) { dup = i; break; }
+                if (dup >= 0) { e.Tags.RemoveAt(at); if (dup > at) dup--; e.Tags[dup] = to; }
+                else e.Tags[at] = to;
+                changed++;
+            }
+            if (changed > 0)
+            {
+                Save();
+                if (Changed != null) Changed();
+            }
+            return changed;
+        }
+
         /// <summary>Parses the string "drum, vocal, beat" into tags.</summary>
         public static List<string> ParseTags(string text)
         {

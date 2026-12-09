@@ -47,6 +47,11 @@ namespace AbletonManager
         /// header.</summary>
         public bool PinnedFirst;
 
+        /// <summary>Projects with these tags are hidden from the lists ("done", "archive") —
+        /// the one filter that outlives a restart, since a finished track should stay out of
+        /// the way.</summary>
+        public string HiddenTags = "";
+
         /// <summary>Whether the summary above the project list is expanded.</summary>
         public bool OverviewOpen = true;
 
@@ -233,6 +238,7 @@ namespace AbletonManager
                     else if (key == "samplecols") s.SampleColumns = val;
                     else if (key == "columnssorted") s.ColumnsSorted = val == "1";
                     else if (key == "pinnedfirst") s.PinnedFirst = val == "1";
+                    else if (key == "hiddentags") s.HiddenTags = val;
                     else if (key == "overviewopen") s.OverviewOpen = val == "1";
                     else if (key == "noglass") s.DisableGlass = val == "1";
                     else if (key == "smoothscroll") s.SmoothScroll = val == "1";
@@ -317,6 +323,7 @@ namespace AbletonManager
                 foreach (string r in SampleRoots) sb.Append("samplefolder=").AppendLine(r);
                 foreach (string r in DisabledSampleRoots) sb.Append("samplefolder_off=").AppendLine(r);
                 sb.Append("pinnedfirst=").AppendLine(PinnedFirst ? "1" : "0");
+                if (HiddenTags.Length > 0) sb.Append("hiddentags=").AppendLine(HiddenTags);
                 sb.Append("overviewopen=").AppendLine(OverviewOpen ? "1" : "0");
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");
                 sb.Append("smoothscroll=").AppendLine(SmoothScroll ? "1" : "0");
