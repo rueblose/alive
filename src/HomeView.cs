@@ -1321,10 +1321,6 @@ namespace AbletonManager
                 play.ShortcutKeyDisplayString = "Space";
                 play.Click += delegate { if (PlayRequested != null) PlayRequested(s); };
                 m.Items.Add(play);
-
-                ToolStripMenuItem player = new ToolStripMenuItem("Open player");
-                player.Click += delegate { if (PlayerRequested != null) PlayerRequested(s); };
-                m.Items.Add(player);
             }
 
             m.Items.Add(new ToolStripSeparator());

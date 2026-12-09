@@ -3536,10 +3536,6 @@ namespace AbletonManager
                 play.ShortcutKeyDisplayString = "Space";
                 play.Click += delegate { OnRowPlay(idx); };
                 m.Items.Add(play);
-
-                ToolStripMenuItem player = new ToolStripMenuItem("Open player");
-                player.Click += delegate { OpenPlayerWindow(s); };
-                m.Items.Add(player);
             }
 
             // Four short groups instead of one long column: listen, organise, files, where it
