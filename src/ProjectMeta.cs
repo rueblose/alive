@@ -185,6 +185,189 @@ namespace AbletonManager
             if (Changed != null) Changed();
         }
 
+        /// <summary>
+        /// One edit for many projects at once: add these tags, take those off, leave the rest of
+        /// each project's tags and its note as they are. A tag in both lists is added — the
+        /// dialog does not let that happen, this is only so the result is defined. One write of
+        /// notes.cfg for the whole batch, not one per project. Returns how many projects
+        /// actually changed.
+        /// </summary>
+        public static int EditTags(IEnumerable<string> dirs, IEnumerable<string> add, IEnumerable<string> remove)
+        {
+            Load();
+            List<string> plus = new List<string>(), minus = new List<string>();
+            if (add != null)
+                foreach (string t in add)
+                {
+                    string tag = (t ?? "").Trim();
+                    if (tag.Length > 0 && !Has(plus, tag)) plus.Add(tag);
+                }
+            if (remove != null)
+                foreach (string t in remove)
+                {
+                    string tag = (t ?? "").Trim();
+                    if (tag.Length > 0 && !Has(plus, tag) && !Has(minus, tag)) minus.Add(tag);
+                }
+
+            int changed = 0;
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in dirs)
+            {
+                if (string.IsNullOrEmpty(dir) || !seen.Add(dir)) continue;
+                Entry e = Slot(dir);
+                bool touched = false;
+                for (int i = e.Tags.Count - 1; i >= 0; i--)
+                    if (Has(minus, e.Tags[i])) { e.Tags.RemoveAt(i); touched = true; }
+                foreach (string tag in plus)
+                    if (!Has(e.Tags, tag)) { e.Tags.Add(tag); touched = true; }
+                if (e.Empty) _byDir.Remove(dir);
+                if (touched) changed++;
+            }
+
+            if (changed > 0)
+            {
+                Save();
+                if (Changed != null) Changed();
+            }
+            return changed;
+        }
+
+        /// <summary>How many of these project folders carry each tag — for the bulk editor,
+        /// which shows what is already on the selection. Most used first.</summary>
+        public static List<KeyValuePair<string, int>> TagCounts(IEnumerable<string> dirs)
+        {
+            Load();
+            List<KeyValuePair<string, int>> result = new List<KeyValuePair<string, int>>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string dir in dirs)
+            {
+                Entry e;
+                if (string.IsNullOrEmpty(dir) || !seen.Add(dir) || !_byDir.TryGetValue(dir, out e)) continue;
+                foreach (string tag in e.Tags)
+                {
+                    int at = -1;
+                    for (int i = 0; i < result.Count; i++)
+                        if (string.Equals(result[i].Key, tag, StringComparison.CurrentCultureIgnoreCase)) { at = i; break; }
+                    if (at < 0) result.Add(new KeyValuePair<string, int>(tag, 1));
+                    else result[at] = new KeyValuePair<string, int>(result[at].Key, result[at].Value + 1);
+                }
+            }
+            result.Sort(delegate (KeyValuePair<string, int> a, KeyValuePair<string, int> b)
+            {
+                int c = b.Value.CompareTo(a.Value);
+                return c != 0 ? c : string.Compare(a.Key, b.Key, StringComparison.CurrentCultureIgnoreCase);
+            });
+            return result;
+        }
+
+        // ------------------------------------------------------------------- to-dos
+
+        /// <summary>
+        /// A to-do is simply a line of the note that starts with "[ ]" or "[x]" (a leading "- "
+        /// or "* " is allowed, as in Markdown). No separate list and no new file: the note stays
+        /// plain text, readable and editable as before, and the checkboxes are just a way of
+        /// showing it.
+        /// </summary>
+        public static bool ParseTask(string line, out bool done, out string text)
+        {
+            done = false;
+            text = null;
+            if (line == null) return false;
+            int i = 0;
+            while (i < line.Length && (line[i] == ' ' || line[i] == '\t')) i++;
+            if (i + 1 < line.Length && (line[i] == '-' || line[i] == '*') && line[i + 1] == ' ') i += 2;
+            if (i + 3 > line.Length) return false;
+            if (line[i] != '[' || line[i + 2] != ']') return false;
+            char m = line[i + 1];
+            if (m == ' ') done = false;
+            else if (m == 'x' || m == 'X') done = true;
+            else return false;
+            text = line.Substring(i + 3).Trim();
+            return true;
+        }
+
+        public static string[] NoteLines(string note)
+        {
+            return (note ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        }
+
+        /// <summary>How many to-dos the project's note has and how many are ticked.</summary>
+        public static void TaskCounts(string dir, out int done, out int total)
+        {
+            done = total = 0;
+            foreach (string line in NoteLines(NoteOf(dir)))
+            {
+                bool d; string t;
+                if (!ParseTask(line, out d, out t)) continue;
+                total++;
+                if (d) done++;
+            }
+        }
+
+        /// <summary>Tick or untick the to-do on line lineIndex of the note — only the mark
+        /// inside the brackets changes.</summary>
+        public static void ToggleTask(string dir, int lineIndex)
+        {
+            Load();
+            Entry e;
+            if (string.IsNullOrEmpty(dir) || !_byDir.TryGetValue(dir, out e)) return;
+            string[] lines = NoteLines(e.Note);
+            if (lineIndex < 0 || lineIndex >= lines.Length) return;
+            bool d; string t;
+            if (!ParseTask(lines[lineIndex], out d, out t)) return;
+            string line = lines[lineIndex];
+            int at = line.IndexOf('[');
+            lines[lineIndex] = line.Substring(0, at + 1) + (d ? " " : "x") + line.Substring(at + 2);
+            e.Note = string.Join("\r\n", lines);
+            Save();
+            if (Changed != null) Changed();
+        }
+
+        /// <summary>Every project folder that has any tags or a note.</summary>
+        public static List<string> AllDirs()
+        {
+            Load();
+            return new List<string>(_byDir.Keys);
+        }
+
+        /// <summary>
+        /// Rename a tag on every project. If the new name is already a tag, the two merge: a
+        /// project that had both keeps one. A change of case alone ("Wip" to "wip") is a rename
+        /// too. Returns how many projects changed.
+        /// </summary>
+        public static int RenameTag(string from, string to)
+        {
+            Load();
+            from = (from ?? "").Trim();
+            to = (to ?? "").Trim().Replace(",", " ").Trim();
+            if (from.Length == 0 || to.Length == 0 || from == to) return 0;
+
+            int changed = 0;
+            foreach (Entry e in _byDir.Values)
+            {
+                int at = -1;
+                for (int i = 0; i < e.Tags.Count; i++)
+                    if (string.Equals(e.Tags[i], from, StringComparison.CurrentCultureIgnoreCase)) { at = i; break; }
+                if (at < 0) continue;
+                if (e.Tags[at] == to) continue;
+
+                // The new name may already be on this project under another spelling — then
+                // the old one simply goes.
+                int dup = -1;
+                for (int i = 0; i < e.Tags.Count; i++)
+                    if (i != at && string.Equals(e.Tags[i], to, StringComparison.CurrentCultureIgnoreCase)) { dup = i; break; }
+                if (dup >= 0) { e.Tags.RemoveAt(at); if (dup > at) dup--; e.Tags[dup] = to; }
+                else e.Tags[at] = to;
+                changed++;
+            }
+            if (changed > 0)
+            {
+                Save();
+                if (Changed != null) Changed();
+            }
+            return changed;
+        }
+
         /// <summary>Parses the string "drum, vocal, beat" into tags.</summary>
         public static List<string> ParseTags(string text)
         {

@@ -277,7 +277,7 @@ namespace AbletonManager
         // neighbour that comes later in the catalog, and in a jumbled list such a one is found
         // too early.
         static readonly string[] DefaultSetCols =
-            { "Set", "Modified", "BPM", "PluginCount", "FileCount", "Tags", "Size"};
+            { "Set", "Modified", "BPM", "PluginCount", "FileCount", "Tags", "Todo", "Size"};
 
         static List<ColDef> BuildCatalog()
         {
@@ -374,6 +374,26 @@ namespace AbletonManager
                         bool ea = ta.Length == 0, eb = tb.Length == 0;
                         if (ea != eb) return ea ? 1 : -1;
                         return string.Compare(ta, tb, StringComparison.CurrentCultureIgnoreCase);
+                    } });
+
+            // To-dos from the note ("[ ] fix sub" lines): ticked / all. Sorted by what is
+            // still open, most first — the column answers "what needs work"; projects without
+            // to-dos go to the end.
+            c.Add(new ColDef {
+                Id = "Todo", En = "To-do", Width = 90, Right = true,
+                Text = delegate (SetEntry s)
+                    {
+                        int d, t;
+                        ProjectMeta.TaskCounts(s.ProjectDir, out d, out t);
+                        return t > 0 ? d + "/" + t : "";
+                    },
+                Sort = delegate (SetEntry a, SetEntry b)
+                    {
+                        int da, ta, db, tb;
+                        ProjectMeta.TaskCounts(a.ProjectDir, out da, out ta);
+                        ProjectMeta.TaskCounts(b.ProjectDir, out db, out tb);
+                        if ((ta == 0) != (tb == 0)) return ta == 0 ? 1 : -1;
+                        return (tb - db).CompareTo(ta - da);
                     } });
 
             // The weight of the whole project folder rather than of one .als: the set itself
@@ -890,7 +910,11 @@ namespace AbletonManager
             _list.EmptyClicked += delegate { StopSample(); };
             _list.RowTagsClicked += delegate (int idx)
             {
-                if (idx >= 0 && idx < _list.Rows.Count) EditNotes(_list.Rows[idx].Tag as SetEntry);
+                if (idx < 0 || idx >= _list.Rows.Count) return;
+                // The tags of a row that is one of several selected — the edit is for all of
+                // them; the tags of any other row are that project's alone.
+                if (_list.IsSelected(idx) && SelectedProjectDirs().Count > 1) EditTagsBulk();
+                else EditNotes(_list.Rows[idx].Tag as SetEntry);
             };
             _list.ColumnsReordered += OnColumnsReordered;
             _list.RowPinClicked += delegate (int idx)
@@ -917,6 +941,7 @@ namespace AbletonManager
             _detail.LibraryFolderRequested += OnLibraryFolderRequested;
             _detail.WaveClicked += OnWaveClicked;
             _detail.NotesRequested += EditNotes;
+            _detail.TaskToggled += RefreshTodoCells;
             _detail.PreviewVolume = _settings.PreviewVolume;
             // Kept in the settings, written with them when the window closes.
             _detail.PreviewVolumeChanged += delegate (float v) { _settings.PreviewVolume = v; _preview.Volume = v; };
@@ -933,6 +958,7 @@ namespace AbletonManager
             _home.PinnedFirst = _settings.PinnedFirst;
             _home.PinnedFirstToggled += delegate { PinnedFirstChanged(_home.PinnedFirst); };
             _home.Index = _index;
+            _filter.HiddenTags.AddRange(ProjectMeta.ParseTags(_settings.HiddenTags));
             _home.SetFilter = _filter;
             _home.GroupByFolder = _settings.GroupByFolder;
             _home.Loader = _arrangements;
@@ -1015,7 +1041,7 @@ namespace AbletonManager
 
         void ResetSearchAndFilters()
         {
-            if (SetsDomain) _filter.Clear();
+            if (SetsDomain) { _filter.Clear(); RememberHiddenTags(); }
             else if (PluginsDomain) _pluginFilterObj.Clear();
             else { _lens = SampleLens.All; _sampleSortId = null; }
             UpdateFiltersButton();
@@ -1582,6 +1608,21 @@ namespace AbletonManager
                     && MoveSelection(k))
                     return true;
             }
+            // Shift+arrows widen the selection on the Sets table — for tagging many at once.
+            if (!_search.Box.Focused && (keyData & Keys.Modifiers) == Keys.Shift && TableView && SetsDomain)
+            {
+                int step = 0;
+                switch (keyData & Keys.KeyCode)
+                {
+                    case Keys.Up: step = -1; break;
+                    case Keys.Down: step = 1; break;
+                    case Keys.PageUp: step = -_list.PageStep; break;
+                    case Keys.PageDown: step = _list.PageStep; break;
+                    case Keys.Home: step = -_list.Rows.Count; break;
+                    case Keys.End: step = _list.Rows.Count; break;
+                }
+                if (step != 0 && _list.MoveSelection(step, true)) return true;
+            }
             if (keyData == Keys.Down && _search.Box.Focused) { IntoResults(); return true; }
 
             if (keyData == (Keys.Control | Keys.D1) || keyData == (Keys.Control | Keys.NumPad1))
@@ -1616,7 +1657,9 @@ namespace AbletonManager
             // search field — which is what it is pressed for in a field.
             if (e.KeyCode == Keys.Escape)
             {
-                if (!typing) return;
+                // Out of the list, Esc drops the extra rows of a multi-row selection and keeps
+                // the current one.
+                if (!typing) { if (TableView && _list.CollapseSelection()) e.Handled = true; return; }
                 if (_home.Visible) _home.Focus(); else _list.Focus();
                 e.Handled = true;
             }
@@ -1645,7 +1688,13 @@ namespace AbletonManager
             else if (e.Control && e.KeyCode == Keys.N) { NewProject(); e.Handled = true; }
             else if (e.Control && e.KeyCode == Keys.T && !typing && SetsDomain)
             {
-                EditNotes(SelectedSet());
+                if (TableView && SelectedProjectDirs().Count > 1) EditTagsBulk();
+                else EditNotes(SelectedSet());
+                e.Handled = e.SuppressKeyPress = true;
+            }
+            else if (e.Control && e.KeyCode == Keys.A && !typing && SetsDomain && TableView)
+            {
+                _list.SelectAll();
                 e.Handled = e.SuppressKeyPress = true;
             }
 
@@ -1900,10 +1949,12 @@ namespace AbletonManager
             string keepPath = keep != null ? keep.Path : null;
             int scroll = _list.ScrollOffset;
             int scrollX = _list.ScrollOffsetX;
+            HashSet<string> keepMany = !Tiles && _list.SelectionCount > 1 ? SelectedPaths() : null;
 
             Refill(false);
 
-            if (keepPath != null)
+            if (keepMany != null) RestoreSelectedPaths(keepMany, keepPath);
+            else if (keepPath != null)
             {
                 if (Tiles)
                 {
@@ -1986,6 +2037,7 @@ namespace AbletonManager
             _list.ColumnsConfigurable = true;
             _list.ShowPlayButton = true;
             _list.ShowPinIndicator = true;
+            _list.MultiSelect = true;
             _list.PlayingTag = _home.PlayingTag =
                 _player != null && !_player.IsDisposed ? _player.CurrentSet : null;
             _list.Playing = _home.Playing = _player != null && !_player.IsDisposed && _player.IsPlaying;
@@ -2210,6 +2262,7 @@ namespace AbletonManager
             _list.ColumnsConfigurable = true;
             _list.ShowPlayButton = false;
             _list.ShowPinIndicator = false;
+            _list.MultiSelect = false;
 
             _pluginVisible = new List<PluginColDef>();
             foreach (string id in _pluginOrder)
@@ -2695,7 +2748,7 @@ namespace AbletonManager
             _search.Box.Text = "";
             if (!_filter.IsEmpty)
             {
-                _filter.Clear();
+                _filter.Clear(); RememberHiddenTags();
                 UpdateFiltersButton();
             }
 
@@ -2989,9 +3042,18 @@ namespace AbletonManager
                 };
                 d.ShowDialog(this);
                 _filter.CopyFrom(d.Result);
+                RememberHiddenTags();
                 UpdateFiltersButton();
                 Refill(false);
             }
+        }
+
+        void RememberHiddenTags()
+        {
+            string v = ProjectMeta.JoinTags(_filter.HiddenTags);
+            if (v == _settings.HiddenTags) return;
+            _settings.HiddenTags = v;
+            _settings.Save();
         }
 
         void EditPluginFilters()
@@ -3160,6 +3222,184 @@ namespace AbletonManager
         /// visible to every version of the set in it — and the list has to be rebuilt whole
         /// rather than just the row.
         /// </summary>
+        // ------------------------------------------------ several projects at once
+
+        /// <summary>The sets behind the selected rows of the table, in list order. A project
+        /// shown together with its versions may appear more than once.</summary>
+        List<SetEntry> SelectedSets()
+        {
+            List<SetEntry> list = new List<SetEntry>();
+            if (Tiles) { if (_home.Selected != null) list.Add(_home.Selected); return list; }
+            foreach (RowData r in _list.SelectedRows)
+            {
+                SetEntry s = r.Tag as SetEntry;
+                if (s != null) list.Add(s);
+            }
+            return list;
+        }
+
+        /// <summary>The project folders of the selection, each once — tags belong to the
+        /// folder, so two versions of one project are one project here.</summary>
+        List<string> SelectedProjectDirs()
+        {
+            List<string> dirs = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SetEntry s in SelectedSets())
+                if (!string.IsNullOrEmpty(s.ProjectDir) && seen.Add(s.ProjectDir)) dirs.Add(s.ProjectDir);
+            return dirs;
+        }
+
+        HashSet<string> SelectedPaths()
+        {
+            HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SetEntry s in SelectedSets()) paths.Add(s.Path);
+            return paths;
+        }
+
+        /// <summary>After a rebuild: select again the rows whose sets have these paths. By
+        /// path, not by reference — a rescan makes new objects for the same files.</summary>
+        void RestoreSelectedPaths(HashSet<string> paths, string currentPath)
+        {
+            _list.SelectRows(
+                delegate (RowData r) { SetEntry s = r.Tag as SetEntry; return s != null && paths.Contains(s.Path); },
+                delegate (RowData r)
+                {
+                    SetEntry s = r.Tag as SetEntry;
+                    return s != null && string.Equals(s.Path, currentPath, StringComparison.OrdinalIgnoreCase);
+                });
+        }
+
+        void EditTagsBulk()
+        {
+            List<string> dirs = SelectedProjectDirs();
+            if (dirs.Count == 0) return;
+            if (dirs.Count == 1) { EditNotes(SelectedSet()); return; }
+
+            HashSet<string> paths = SelectedPaths();
+            SetEntry cur = SelectedSet();
+            string curPath = cur != null ? cur.Path : null;
+
+            using (BulkTagsDialog d = new BulkTagsDialog(dirs))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                int scroll = _list.ScrollOffset;
+                int scrollX = _list.ScrollOffsetX;
+                Refill(false);
+                RestoreSelectedPaths(paths, curPath);
+                _list.ScrollOffset = scroll;
+                _list.ScrollOffsetX = scrollX;
+                _toast.Post(d.ChangedCount == 0 ? "Tags unchanged"
+                            : "Tags updated on " + d.ChangedCount + (d.ChangedCount == 1 ? " project" : " projects"),
+                            2200);
+            }
+        }
+
+        /// <summary>The menu for several selected rows: only what makes sense for all of them
+        /// at once, and nothing that touches the project files.</summary>
+        void BulkRowMenu(Point at)
+        {
+            List<SetEntry> sets = SelectedSets();
+            int projects = SelectedProjectDirs().Count;
+            ContextMenuStrip m = DarkMenu.Create();
+
+            ToolStripMenuItem tags = new ToolStripMenuItem(
+                "Tags for " + projects + (projects == 1 ? " project…" : " projects…"));
+            tags.ShortcutKeyDisplayString = "Ctrl+T";
+            tags.Click += delegate { EditTagsBulk(); };
+            m.Items.Add(tags);
+
+            ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
+            manage.Click += delegate { ManageTags(); };
+            m.Items.Add(manage);
+
+            bool anyUnpinned = false, anyPinned = false;
+            foreach (SetEntry s in sets)
+            {
+                if (HomeStore.IsPinned(s.Path)) anyPinned = true; else anyUnpinned = true;
+            }
+            if (anyUnpinned)
+            {
+                ToolStripMenuItem pin = new ToolStripMenuItem("Pin all");
+                pin.Click += delegate { SetPinnedBulk(sets, true); };
+                m.Items.Add(pin);
+            }
+            if (anyPinned)
+            {
+                ToolStripMenuItem unpin = new ToolStripMenuItem("Unpin all");
+                unpin.Click += delegate { SetPinnedBulk(sets, false); };
+                m.Items.Add(unpin);
+            }
+
+            ToolStripMenuItem copy = new ToolStripMenuItem("Copy paths");
+            copy.Click += delegate
+            {
+                List<string> lines = new List<string>();
+                foreach (SetEntry s in sets) lines.Add(s.Path);
+                try { Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray())); } catch { }
+            };
+            m.Items.Add(copy);
+
+            m.Show(_list, at);
+        }
+
+        /// <summary>The library-wide tag list: rename, merge, remove. The tag filters follow a
+        /// rename, or a filter on the old name would quietly match nothing.</summary>
+        void ManageTags()
+        {
+            using (ManageTagsDialog d = new ManageTagsDialog())
+            {
+                d.ShowDialog(this);
+                if (!d.AnyChange) return;
+                foreach (KeyValuePair<string, string> r in d.Renames)
+                {
+                    RenameInList(_filter.Tags, r.Key, r.Value);
+                    RenameInList(_filter.HiddenTags, r.Key, r.Value);
+                }
+                RememberHiddenTags();
+                UpdateFiltersButton();
+                RefillPreservingView();
+            }
+        }
+
+        static void RenameInList(List<string> list, string from, string to)
+        {
+            bool had = false;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (string.Equals(list[i], from, StringComparison.CurrentCultureIgnoreCase)) { list.RemoveAt(i); had = true; }
+            if (!had || to == null) return;
+            foreach (string t in list)
+                if (string.Equals(t, to, StringComparison.CurrentCultureIgnoreCase)) return;
+            list.Add(to);
+        }
+
+        /// <summary>A to-do was ticked in the panel: only the To-do cells of that project's rows
+        /// change, without rebuilding the list (that would also reset the panel's
+        /// scroll).</summary>
+        void RefreshTodoCells(SetEntry changed)
+        {
+            if (changed == null || !SetsDomain) return;
+            for (int c = 0; c < _setVisible.Count; c++)
+            {
+                if (_setVisible[c].Id != "Todo") continue;
+                foreach (RowData r in _list.Rows)
+                {
+                    SetEntry s = r.Tag as SetEntry;
+                    if (s != null && c < r.Cells.Length
+                        && string.Equals(s.ProjectDir, changed.ProjectDir, StringComparison.OrdinalIgnoreCase))
+                        r.Cells[c] = _setVisible[c].Text(s);
+                }
+            }
+            _list.Invalidate();
+        }
+
+        void SetPinnedBulk(List<SetEntry> sets, bool pinned)
+        {
+            HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (SetEntry s in sets)
+                if (done.Add(s.Path) && HomeStore.IsPinned(s.Path) != pinned) HomeStore.TogglePin(s.Path);
+            RefillPreservingView();
+        }
+
         void EditNotes(SetEntry s)
         {
             if (s == null) return;
@@ -3271,6 +3511,8 @@ namespace AbletonManager
             SetEntry s = _list.Rows[idx].Tag as SetEntry;
             if (s == null) return;
 
+            if (_list.SelectionCount > 1 && _list.IsSelected(idx)) { BulkRowMenu(at); return; }
+
             ContextMenuStrip m = DarkMenu.Create();
 
             ToolStripMenuItem open = new ToolStripMenuItem("Open in Live");
@@ -3304,6 +3546,10 @@ namespace AbletonManager
             notes.ShortcutKeyDisplayString = "Ctrl+T";
             notes.Click += delegate { EditNotes(s); };
             m.Items.Add(notes);
+
+            ToolStripMenuItem manage = new ToolStripMenuItem("Rename or merge tags…");
+            manage.Click += delegate { ManageTags(); };
+            m.Items.Add(manage);
 
             ToolStripMenuItem rescue = new ToolStripMenuItem("Rescue project…");
             rescue.ShortcutKeyDisplayString = "Ctrl+R";
@@ -3522,7 +3768,7 @@ namespace AbletonManager
                 if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
                 {
                     _search.Box.Text = "";
-                    _filter.Clear();
+                    _filter.Clear(); RememberHiddenTags();
                     UpdateFiltersButton();
                     Refill();
                 }
@@ -3543,7 +3789,7 @@ namespace AbletonManager
                 if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
                 {
                     _search.Box.Text = "";
-                    _filter.Clear();
+                    _filter.Clear(); RememberHiddenTags();
                     UpdateFiltersButton();
                     Refill();
                 }

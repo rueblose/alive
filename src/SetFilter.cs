@@ -16,6 +16,9 @@ namespace AbletonManager
         public readonly List<int> KeyRoots = new List<int>();
         public readonly List<int> KeyScales = new List<int>();      // scale index
         public readonly List<string> Tags = new List<string>();     // project tags, any of the selected ones
+        // Projects with any of these tags are hidden — "done", "archive": tags then work as a
+        // to-do list without a separate status.
+        public readonly List<string> HiddenTags = new List<string>();
         public int TracksMin = -1, TracksMax = -1;
         public int PluginsMin = -1, PluginsMax = -1;
         public bool FilesComplete, FilesMissing, FilesUnreadable;   // none = any
@@ -36,6 +39,7 @@ namespace AbletonManager
                 if (Versions.Count > 0) n++;
                 if (KeyRoots.Count > 0 || KeyScales.Count > 0) n++;
                 if (Tags.Count > 0) n++;
+                if (HiddenTags.Count > 0) n++;
                 if (TracksMin >= 0 || TracksMax >= 0) n++;
                 if (PluginsMin >= 0 || PluginsMax >= 0 || PluginsMissingOnly || PluginsAllInstalled) n++;
                 if (FilesComplete || FilesMissing || FilesUnreadable) n++;
@@ -76,6 +80,11 @@ namespace AbletonManager
                     if (Tags.Contains(t)) { any = true; break; }
                 if (!any) return false;
             }
+            // Not under ignoreTags: that one is for counting which tags can still be picked,
+            // and a hidden project should not offer its tags there either.
+            if (HiddenTags.Count > 0)
+                foreach (string t in ProjectMeta.TagsOf(s.ProjectDir))
+                    if (HiddenTags.Contains(t)) return false;
 
             if (TracksMin >= 0 && s.Tracks < TracksMin) return false;
             if (TracksMax >= 0 && s.Tracks > TracksMax) return false;
@@ -139,7 +148,7 @@ namespace AbletonManager
         public void Clear()
         {
             From = To = null;
-            Versions.Clear(); KeyRoots.Clear(); KeyScales.Clear(); Tags.Clear();
+            Versions.Clear(); KeyRoots.Clear(); KeyScales.Clear(); Tags.Clear(); HiddenTags.Clear();
             TracksMin = TracksMax = PluginsMin = PluginsMax = -1;
             FilesComplete = FilesMissing = FilesUnreadable = false;
             PluginsMissingOnly = PluginsAllInstalled = false;
@@ -154,6 +163,7 @@ namespace AbletonManager
             KeyRoots.AddRange(o.KeyRoots);
             KeyScales.AddRange(o.KeyScales);
             Tags.AddRange(o.Tags);
+            HiddenTags.AddRange(o.HiddenTags);
             TracksMin = o.TracksMin; TracksMax = o.TracksMax;
             PluginsMin = o.PluginsMin; PluginsMax = o.PluginsMax;
             PluginsMissingOnly = o.PluginsMissingOnly;

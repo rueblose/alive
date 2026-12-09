@@ -60,6 +60,7 @@ namespace AbletonManager
             _note.Font = Theme.FBody;
             _note.AcceptsReturn = true;
             _note.Text = ProjectMeta.NoteOf(_dir);
+            _note.KeyDown += OnNoteKeyDown;
             Controls.Add(_note);
 
             _cancel.Text = "Cancel";
@@ -85,6 +86,36 @@ namespace AbletonManager
             ProjectMeta.Set(_dir, _tags.Tags, _note.Text);
             DialogResult = DialogResult.OK;
             Close();
+        }
+
+        /// <summary>
+        /// Enter at the end of a to-do line starts the next to-do, as in any checklist editor;
+        /// Enter on an empty to-do ends the list. Anywhere else Enter is a plain line break.
+        /// </summary>
+        void OnNoteKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None) return;
+            int caret = _note.SelectionStart;
+            string text = _note.Text;
+            int lineStart = caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
+            int lineEnd = text.IndexOf('\r', caret);
+            if (lineEnd < 0) lineEnd = text.Length;
+            if (caret != lineEnd || _note.SelectionLength > 0) return;   // only at the end of a line
+
+            string line = text.Substring(lineStart, lineEnd - lineStart);
+            bool done; string task;
+            if (!ProjectMeta.ParseTask(line, out done, out task)) return;
+
+            e.Handled = e.SuppressKeyPress = true;
+            if (task.Length == 0)
+            {
+                // An empty to-do and Enter: drop the box, leave an empty line.
+                _note.Select(lineStart, lineEnd - lineStart);
+                _note.SelectedText = "";
+                return;
+            }
+            string prefix = line.Substring(0, line.IndexOf('['));
+            _note.SelectedText = "\r\n" + prefix + "[ ] ";
         }
 
         /// <summary>Under the field — the tags already used somewhere and not yet picked
@@ -168,6 +199,9 @@ namespace AbletonManager
                             Chrome.Left | TextFormatFlags.NoClipping);
             Chrome.DrawText(g, "Notes", Theme.FLabel, _labelNote, Theme.TextDim,
                             Chrome.Left | TextFormatFlags.NoClipping);
+            // To-dos are plain lines of the note — say how to make one right where it is typed.
+            Chrome.DrawText(g, "start a line with [ ] for a to-do", Theme.FBadge, _labelNote, Theme.TextDim,
+                            Chrome.Right | TextFormatFlags.NoClipping);
 
             // A backing plate under the native field: the TextBox only draws text on its own
             // background, it cannot round itself off.

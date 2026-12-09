@@ -26,6 +26,7 @@ namespace AbletonManager
         readonly TagField _roots = new TagField();
         readonly TagField _scales = new TagField();
         readonly TagField _tags = new TagField();
+        readonly TagField _hidden = new TagField();
         readonly FieldBox _tracksMin = new FieldBox();
         readonly FieldBox _tracksMax = new FieldBox();
         readonly FieldBox _pluginsMin = new FieldBox();
@@ -109,7 +110,15 @@ namespace AbletonManager
             _tags.Placeholder = "any tag";
             _tags.SetSelected(IndexesOf(_tags.Options, _filter.Tags));
 
-            foreach (TagField t in new TagField[] { _versions, _roots, _scales, _tags })
+            // Every tag in use, not only the ones still visible: a hidden tag has to stay
+            // pickable to be un-hidden.
+            List<string> hideable = TagsInSets();
+            foreach (string t in _filter.HiddenTags) if (!hideable.Contains(t)) hideable.Add(t);
+            _hidden.SetOptions(hideable);
+            _hidden.Placeholder = "nothing hidden";
+            _hidden.SetSelected(IndexesOf(_hidden.Options, _filter.HiddenTags));
+
+            foreach (TagField t in new TagField[] { _versions, _roots, _scales, _tags, _hidden })
             {
                 t.Changed += delegate { Collect(); LayoutRows(); };
                 Controls.Add(t);
@@ -282,6 +291,8 @@ namespace AbletonManager
 
             _filter.Tags.Clear();
             foreach (int i in _tags.Selected) _filter.Tags.Add(_tags.Options[i]);
+            _filter.HiddenTags.Clear();
+            foreach (int i in _hidden.Selected) _filter.HiddenTags.Add(_hidden.Options[i]);
 
             _filter.TracksMin = SetFilter.ParseCount(_tracksMin.Box.Text);
             _filter.TracksMax = SetFilter.ParseCount(_tracksMax.Box.Text);
@@ -435,6 +446,7 @@ namespace AbletonManager
             _roots.SetSelected(new int[0]);
             _scales.SetSelected(new int[0]);
             _tags.SetSelected(new int[0]);
+            _hidden.SetSelected(new int[0]);
             _complete.Checked = false; _missing.Checked = false; _unreadable.Checked = false;
             _previewHasRenders.Checked = false; _previewNoRenders.Checked = false;
             Collect();
@@ -486,6 +498,9 @@ namespace AbletonManager
 
                 Label("Tags", pad, y, labelW);
                 y = TagRow(_tags, left, y, fieldW) + rowGap;
+
+                Label("Hide tags", pad, y, labelW);
+                y = TagRow(_hidden, left, y, fieldW) + rowGap;
 
                 // Counters as halves across the full width, like the "from/to" above: a pair of
                 // short fields used to end on its own vertical, leaving four different right
