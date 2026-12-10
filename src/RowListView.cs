@@ -1234,6 +1234,12 @@ namespace AbletonManager
         {
             Focus();
 
+            // Remembered on the first press of a possible double click: the first press itself
+            // already collapses or reshapes a multi-row selection, so by the double click
+            // there is no telling it was there.
+            if (e.Clicks == 1)
+                _pressWasMulti = _marked.Count > 0 || (ModifierKeys & (Keys.Control | Keys.Shift)) != 0;
+
             if (e.Y < HeaderHeight)
             {
                 if (e.Button == MouseButtons.Right)
@@ -1444,6 +1450,8 @@ namespace AbletonManager
         /// well, with Clicks == 2. So here the press is simply swallowed — acting on it again
         /// would count one press twice and undo itself.
         /// </summary>
+        bool _pressWasMulti;
+
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             int idx = RowAt(e.Y);
@@ -1452,7 +1460,11 @@ namespace AbletonManager
                 base.OnMouseDoubleClick(e);
                 return;
             }
-            if (idx < 0)
+            // A double click while several rows are selected (or with Ctrl/Shift held) opens
+            // nothing: it used to open whichever row happened to be current — usually the first
+            // of the selection, not the one clicked.
+            if (idx < 0 || _pressWasMulti || _marked.Count > 0
+                || (ModifierKeys & (Keys.Control | Keys.Shift)) != 0)
             {
                 base.OnMouseDoubleClick(e);
                 return;
