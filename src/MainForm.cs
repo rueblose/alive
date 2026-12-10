@@ -58,6 +58,7 @@ namespace AbletonManager
         // A popup message in the bottom-left corner of the content — "Live is starting" and
         // other things worth saying but not worth asking about.
         readonly Toast _toast = new Toast();
+        readonly SelectionBar _selBar = new SelectionBar();
 
         const int ModeHome = 0, ModeSets = 1, ModePlugins = 2, ModeSamples = 3;
 
@@ -983,6 +984,8 @@ namespace AbletonManager
 
             // A message over the content — we add it last and keep it in front, so that neither
             // the list nor the tiles cover it.
+            Controls.Add(_selBar);
+            _selBar.BringToFront();
             Controls.Add(_toast);
             _toast.BringToFront();
 
@@ -1272,6 +1275,7 @@ namespace AbletonManager
             _toastArea = new Rectangle(left, top, Math.Max(Sc(200), right - left),
                                        Math.Max(Sc(80), listBottom - top));
             if (_toast.Visible) _toast.PlaceIn(_toastArea);
+            UpdateSelectionBar();
         }
 
         // Where a popup message sits — the bottom-left corner of the content. Computed in the
@@ -2654,6 +2658,8 @@ namespace AbletonManager
 
         void OnSelectionChanged()
         {
+            UpdateSelectionBar();
+
             // The audition follows the person's selection only — not the refill that clears the
             // selection for a moment before putting it back.
             if (SamplesDomain) { ShowSampleDetails(); AuditionSelection(); return; }
@@ -3299,6 +3305,49 @@ namespace AbletonManager
             }
         }
 
+        /// <summary>
+        /// The bar at the bottom of the list while several sets are selected — the actions of
+        /// the several-rows menu (BulkRowMenu), in sight instead of behind a right click.
+        /// </summary>
+        void UpdateSelectionBar()
+        {
+            bool show = SetsDomain && !Tiles && _list.Visible && _list.SelectionCount > 1;
+            if (!show)
+            {
+                if (_selBar.Visible) _selBar.Visible = false;
+                return;
+            }
+
+            List<SetEntry> sets = SelectedSets();
+            int projects = SelectedProjectDirs().Count;
+            bool anyUnpinned = false, anyPinned = false;
+            foreach (SetEntry s in sets)
+            {
+                if (HomeStore.IsPinned(s.Path)) anyPinned = true; else anyUnpinned = true;
+            }
+
+            _selBar.Clear();
+            _selBar.Caption = sets.Count + " selected";
+            _selBar.Add(projects == 1 ? "Tags…" : "Tags for " + projects + " projects…", EditTagsBulk);
+            _selBar.Add("Rename or merge tags…", ManageTags);
+            if (anyUnpinned) _selBar.Add("Pin all", delegate { SetPinnedBulk(SelectedSets(), true); });
+            if (anyPinned) _selBar.Add("Unpin all", delegate { SetPinnedBulk(SelectedSets(), false); });
+            _selBar.Add("Copy paths", delegate { CopyPaths(SelectedSets()); });
+            _selBar.AddClose(delegate { _list.CollapseSelection(); });
+
+            _selBar.PlaceIn(_list.Bounds);
+            if (!_selBar.Visible) _selBar.Visible = true;
+            _selBar.BringToFront();
+            if (_toast.Visible) _toast.BringToFront();
+        }
+
+        static void CopyPaths(List<SetEntry> sets)
+        {
+            List<string> lines = new List<string>();
+            foreach (SetEntry s in sets) lines.Add(s.Path);
+            try { Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray())); } catch { }
+        }
+
         /// <summary>The menu for several selected rows: only what makes sense for all of them
         /// at once, and nothing that touches the project files.</summary>
         void BulkRowMenu(Point at)
@@ -3341,12 +3390,7 @@ namespace AbletonManager
             m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem copy = new ToolStripMenuItem("Copy paths");
-            copy.Click += delegate
-            {
-                List<string> lines = new List<string>();
-                foreach (SetEntry s in sets) lines.Add(s.Path);
-                try { Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray())); } catch { }
-            };
+            copy.Click += delegate { CopyPaths(sets); };
             m.Items.Add(copy);
 
             m.Show(_list, at);
