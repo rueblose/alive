@@ -78,6 +78,12 @@ namespace AbletonManager
         Bitmap _thumb;
         Size _thumbSize;
         Rectangle _thumbRect, _linkRect, _notesRect, _topRect;
+
+        // The checkboxes of the note's to-do lines: where each is and which line of the note
+        // it stands for. The whole row is the target, not only the little box.
+        readonly List<Rectangle> _taskRects = new List<Rectangle>();
+        readonly List<int> _taskLines = new List<int>();
+        int _taskHot = -1;
         bool _thumbHot, _linkHot, _notesHot, _topHot;
         bool _thumbRendering;
 
@@ -128,6 +134,9 @@ namespace AbletonManager
 
         /// <summary>A click on the tags-and-note block opens the editor.</summary>
         public event Action<SetEntry> NotesRequested;
+
+        /// <summary>A to-do in the note was ticked or unticked right in the panel.</summary>
+        public event Action<SetEntry> TaskToggled;
         public event Action<SetEntry> SetRequested;
         public event Action<string> PluginRequested;
 
@@ -641,7 +650,11 @@ namespace AbletonManager
             bool wave = WaveClicked != null && _sample != null && _sample.CanPreview
                      && !_waveRect.IsEmpty && _waveRect.Contains(p);
 
-            bool n = _set != null && _mode == PanelMode.Set && _notesRect.Contains(p);
+            int taskHot = -1;
+            if (_set != null && _mode == PanelMode.Set)
+                for (int i = 0; i < _taskRects.Count; i++)
+                    if (_taskRects[i].Contains(p)) { taskHot = i; break; }
+            bool n = taskHot < 0 && _set != null && _mode == PanelMode.Set && _notesRect.Contains(p);
             bool vol = !_volRect.IsEmpty && _volRect.Contains(p);
             bool up = !_topRect.IsEmpty && _topRect.Contains(p);
             if (up) { t = l = n = wave = vol = false; rowHot = pluginRowHot = linkRowHot = chartHot = -1; }
@@ -658,14 +671,15 @@ namespace AbletonManager
             }
 
             if (t != _thumbHot || l != _linkHot || n != _notesHot || up != _topHot || wave != _waveHot
-                || vol != _volHot
+                || vol != _volHot || taskHot != _taskHot
                 || rowHot != _setRowHot || pluginRowHot != _pluginRowHot || linkRowHot != _linkRowHot
                 || chartHot != _chartHot || copyPluginsHot != _copyPluginsHot || pluginsSectionHot != _pluginsSectionHot)
             {
                 _thumbHot = t; _linkHot = l; _notesHot = n; _topHot = up; _waveHot = wave; _volHot = vol;
+                _taskHot = taskHot;
                 _setRowHot = rowHot; _pluginRowHot = pluginRowHot; _linkRowHot = linkRowHot; _chartHot = chartHot;
                 _copyPluginsHot = copyPluginsHot; _pluginsSectionHot = pluginsSectionHot;
-                Cursor = (t || l || n || up || wave || vol || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot)
+                Cursor = (t || l || n || up || wave || vol || taskHot >= 0 || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot)
                        ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
@@ -673,11 +687,12 @@ namespace AbletonManager
 
         protected override void OnMouseLeave(EventArgs e)
         {
-            if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot
+            if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot || _taskHot >= 0
                 || _setRowHot >= 0 || _pluginRowHot >= 0 || _linkRowHot >= 0 || _chartHot >= 0
                 || _copyPluginsHot || _pluginsSectionHot)
             {
                 _thumbHot = _linkHot = _notesHot = _topHot = _waveHot = _volHot = false;
+                _taskHot = -1;
                 _setRowHot = -1;
                 _pluginRowHot = -1;
                 _linkRowHot = -1;
@@ -717,6 +732,13 @@ namespace AbletonManager
                 }
                 if (_thumbHot && PreviewRequested != null) { PreviewRequested(); return; }
                 if (_linkHot && RevealRequested != null) { RevealRequested(); return; }
+                if (_taskHot >= 0 && _taskHot < _taskLines.Count && _set != null)
+                {
+                    ProjectMeta.ToggleTask(_set.ProjectDir, _taskLines[_taskHot]);
+                    Invalidate();
+                    if (TaskToggled != null) TaskToggled(_set);
+                    return;
+                }
                 if (_notesHot && _set != null && NotesRequested != null)
                 {
                     NotesRequested(_set);
@@ -978,6 +1000,8 @@ namespace AbletonManager
             string dir = _set.ProjectDir;
             List<string> tags = ProjectMeta.TagsOf(dir);
             string note = ProjectMeta.NoteOf(dir);
+            _taskRects.Clear();
+            _taskLines.Clear();
 
             int icon = Sc(15);
             int iconOffset = (int)Math.Round(icon * 0.16f);
@@ -1034,11 +1058,88 @@ namespace AbletonManager
             {
                 y = Line(g, "Note:", Theme.FLabel, _notesHot ? Theme.Text : Theme.TextDim,
                          Pad, y, w) + Sc(8);
-                y = Wrapped(g, note, Theme.FLabel, Theme.Text, Pad, y, w);
+                y = NoteBody(g, note, y, w);
             }
 
             _notesRect = new Rectangle(iconLeft, top, w + iconOffset, Math.Max(Sc(24), y - top));
             return y + Sc(14);
+        }
+
+        /// <summary>
+        /// The note's text with its to-do lines ("[ ] fix sub") drawn as checkboxes. Plain
+        /// lines between them go out in runs, wrapped as before.
+        /// </summary>
+        int NoteBody(Graphics g, string note, int y, int w)
+        {
+            string[] lines = ProjectMeta.NoteLines(note);
+            System.Text.StringBuilder run = new System.Text.StringBuilder();
+            int box = Sc(14);
+            int textX = Pad + box + Sc(8);
+            int textW = Math.Max(Sc(40), w - box - Sc(8));
+
+            for (int i = 0; i <= lines.Length; i++)
+            {
+                bool done = false; string text = null;
+                bool task = i < lines.Length && ProjectMeta.ParseTask(lines[i], out done, out text);
+                if (!task && i < lines.Length)
+                {
+                    if (run.Length > 0) run.Append("\r\n");
+                    run.Append(lines[i]);
+                    continue;
+                }
+                // A task (or the end) closes the run of plain text before it.
+                string plain = run.ToString().Trim('\r', '\n');
+                if (plain.Length > 0) y = Wrapped(g, plain, Theme.FLabel, Theme.Text, Pad, y, w) + Sc(4);
+                run.Length = 0;
+                if (!task) break;
+
+                if (text.Length == 0) text = " ";
+                int th = TextRenderer.MeasureText(g, text, Theme.FLabel, new Size(textW, int.MaxValue), Chrome.Wrap).Height;
+                int rowH = Math.Max(th, Sc(22));
+                bool hot = _taskRects.Count == _taskHot;
+                if (!Below(y + rowH))
+                {
+                    Rectangle b = new Rectangle(Pad, y + (Math.Min(rowH, Sc(22)) - box) / 2, box, box);
+                    if (done)
+                    {
+                        Theme.FillRound(g, b, Sc(4), hot ? Theme.Text : Theme.TextDim);
+                        using (Pen pen = new Pen(Theme.Sunken, Sc(2)))
+                        {
+                            pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                            g.DrawLines(pen, new[] {
+                                new PointF(b.X + box * 0.25f, b.Y + box * 0.52f),
+                                new PointF(b.X + box * 0.43f, b.Y + box * 0.70f),
+                                new PointF(b.X + box * 0.76f, b.Y + box * 0.32f) });
+                        }
+                    }
+                    else
+                    {
+                        RectangleF ring = RectangleF.Inflate(b, -0.75f, -0.75f);
+                        using (System.Drawing.Drawing2D.GraphicsPath rp = Theme.Round(ring, Sc(4)))
+                        using (Pen pen = new Pen(hot ? Theme.Text : Theme.TextDim, 1.5f))
+                            g.DrawPath(pen, rp);
+                    }
+                    int ty = y + Math.Max(0, (Sc(22) - TextRenderer.MeasureText(g, "Ag", Theme.FLabel).Height) / 2);
+                    TextRenderer.DrawText(g, text, done ? StrikeFont() : Theme.FLabel,
+                                          new Rectangle(textX, ty, textW, th),
+                                          done ? Theme.TextDim : Theme.Text, Chrome.Wrap);
+                }
+                _taskRects.Add(new Rectangle(Pad - Sc(4), y, w + Sc(4), rowH));
+                _taskLines.Add(i);
+                y += rowH + Sc(4);
+            }
+            return y;
+        }
+
+        Font _strike;
+        Font StrikeFont()
+        {
+            if (_strike == null || _strike.Size != Theme.FLabel.Size || _strike.FontFamily.Name != Theme.FLabel.FontFamily.Name)
+            {
+                if (_strike != null) _strike.Dispose();
+                _strike = new Font(Theme.FLabel, Theme.FLabel.Style | FontStyle.Strikeout);
+            }
+            return _strike;
         }
 
         /// <summary>

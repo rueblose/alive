@@ -487,6 +487,7 @@ namespace AbletonManager
                 Key("Ctrl Space", "Open or close set preview"),
                 Key("Q", "Pin or unpin selected set"),
                 Key("Ctrl T", "Edit set tags and notes"),
+                Key("Ctrl/Shift click", "Select several sets to tag at once"),
                 Key("Ctrl R", "Rescue a set that will not open"),
                 Key("Ctrl E", "Export a set with everything it uses"),
                 Key("F5", "Rescan catalog"),
