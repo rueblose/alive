@@ -23,7 +23,17 @@ namespace AbletonManager
         static readonly object Gate = new object();
         static bool _open;
 
-        public static string LogPath { get { return Path.Combine(Settings.Dir, "alive.log"); } }
+        static string _file = "alive.log";
+
+        public static string LogPath { get { return Path.Combine(Settings.Dir, _file); } }
+
+        /// <summary>The same log under another name — the phone companion's background
+        /// process keeps its own, so neither truncates the other's on start.</summary>
+        public static void StartAs(string file)
+        {
+            _file = file;
+            Start();
+        }
 
         public static void Start()
         {

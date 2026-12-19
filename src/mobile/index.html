@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1b1d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Alive">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Alive</title>
+<!--
+  Alive on the phone: the projects, their renders, and Alive's own notes about them. Served by
+  the desktop program itself (src/MobileServer.cs), one file with no outside requests: the page
+  has to work on a network with no internet at all. It can change tags, notes and pins — Alive's
+  data — and nothing on the computer besides; projects and renders are only ever read.
+-->
+<style>
+  :root {
+    --bg: #1b1b1d; --bar: rgba(27,27,29,.94); --surface: #28282a; --pressed: #3a3a3e; --sunken: #151519;
+    --text: #e9e9eb; --dim: #8e8e93; --light: #cacacb; --on-light: #1b1b1d; --hair: #3a3a3d;
+    --green: #61e170; --wave: #55555b; --played: #e9e9eb; --row: rgba(255,255,255,.05);
+    --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f4f6; --bar: rgba(244,244,246,.94); --surface: #ffffff; --pressed: #e4e4e8; --sunken: #e9e9ed;
+      --text: #1b1b1d; --dim: #6e6e73; --light: #2c2c2e; --on-light: #ffffff; --hair: #dcdce0;
+      --green: #23a842; --wave: #c7c7cc; --played: #1b1b1d; --row: rgba(0,0,0,.04);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding-bottom: calc(150px + var(--safe-b)); }
+  body.locked { overflow: hidden; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bar);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    padding: calc(10px + var(--safe-t)) 14px 8px; border-bottom: 1px solid var(--hair); }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .top h1 { font-size: 20px; margin: 0; font-weight: 650; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top h1 small { font-size: 13px; font-weight: 400; color: var(--dim); margin-left: 6px; }
+  button { font: inherit; color: inherit; background: var(--surface); border: 0; border-radius: 9px; padding: 7px 12px; cursor: pointer; }
+  button:active { background: var(--pressed); }
+  button:disabled { opacity: .35; }
+  .icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; flex: none; }
+  input[type=search], textarea { width: 100%; padding: 9px 12px; border-radius: 10px; border: 0;
+    background: var(--sunken); color: var(--text); font: inherit; outline: none; -webkit-appearance: none; }
+  input[type=search] { margin-top: 10px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 2px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; padding: 5px 11px; border-radius: 99px; background: var(--surface); color: var(--light); font-size: 13px; }
+  .chip.on { background: var(--light); color: var(--on-light); }
+  .bar2 { display: flex; align-items: center; gap: 8px; margin: 8px 14px 0; color: var(--dim); font-size: 12px; }
+  .bar2 .count { flex: 1; }
+  select { font: inherit; font-size: 12px; color: var(--light); background: var(--surface); border: 0; border-radius: 8px; padding: 5px 8px; }
+  .bar2 button { font-size: 12px; padding: 5px 10px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+
+  .proj { border-bottom: 1px solid var(--hair); }
+  .row { display: flex; gap: 10px; padding: 11px 14px; align-items: flex-start; cursor: pointer; }
+  .row:active { background: var(--row); }
+  .row .main { flex: 1; min-width: 0; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { color: var(--dim); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .tag { font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--surface); color: var(--light); }
+  .side { color: var(--dim); font-size: 12px; text-align: right; flex: none; padding-top: 2px; }
+  .rplay { width: 38px; height: 38px; border-radius: 50%; padding: 0; flex: none; display: grid; place-items: center; align-self: center; }
+  .proj.now .rplay { background: var(--light); color: var(--on-light); }
+  .proj.now .name { color: var(--green); }
+  .star { color: var(--light); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-left: 4px; }
+
+
+  #sheet { position: fixed; inset: 0; z-index: 7; background: var(--bg); overflow-y: auto; display: none;
+    padding-bottom: calc(150px + var(--safe-b)); }
+  #sheet.on { display: block; }
+  .sh-top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; background: var(--bar);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); padding: calc(10px + var(--safe-t)) 10px 10px; border-bottom: 1px solid var(--hair); }
+  .sh-top h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sec { padding: 14px; border-bottom: 1px solid var(--hair); }
+  .sec h3 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .4px;
+    display: flex; align-items: center; gap: 8px; }
+  .sec h3 span { flex: 1; }
+  .sec h3 button { font-size: 12px; padding: 3px 9px; text-transform: none; letter-spacing: 0; color: var(--light); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .grid div b { display: block; font-size: 12px; color: var(--dim); font-weight: 400; }
+  .grid div { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag .x { margin-left: 4px; color: var(--dim); cursor: pointer; }
+  .tags .add { font-size: 12px; padding: 1px 9px; border-radius: 99px; }
+  .note { white-space: pre-wrap; color: var(--light); font-size: 14px; }
+  .todo { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; cursor: pointer; font-size: 14px; color: var(--light); }
+  .todo i { flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--dim); margin-top: 1px; display: grid; place-items: center; font-style: normal; font-size: 12px; }
+  .todo.done span { text-decoration: line-through; color: var(--dim); }
+  .todo.done i { background: var(--light); border-color: var(--light); color: var(--on-light); }
+  textarea { min-height: 140px; resize: vertical; }
+  .btns { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+  .btns .pri { background: var(--light); color: var(--on-light); }
+
+  .r { display: flex; align-items: center; gap: 8px; padding: 9px 0; cursor: pointer; }
+  .r .play { width: 34px; height: 34px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; flex: none; }
+  .r.now .play { background: var(--light); color: var(--on-light); }
+  .r .t { flex: 1; min-width: 0; }
+  .r .t div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r .t .sub { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r canvas.mini { display: block; width: 100%; height: 22px; margin-top: 4px; }
+  .r.cant { opacity: .45; }
+  .r .act { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--light);
+    text-decoration: none; background: transparent; padding: 0; font-size: 12px; font-weight: 700; }
+  .r .act:active { background: var(--pressed); }
+
+  .empty, .msg { color: var(--dim); text-align: center; padding: 40px 24px; }
+  .msg h2 { color: var(--text); font-size: 18px; margin: 0 0 8px; }
+
+  #player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--bar);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--hair);
+    padding: 8px 14px calc(10px + var(--safe-b)); display: none; }
+  #player.on { display: block; }
+  #pwave { display: block; width: 100%; height: 40px; cursor: pointer; touch-action: none; }
+  .ptime { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .pl { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .pl .t { flex: 1; min-width: 0; cursor: pointer; }
+  .pl .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl .t div + div { color: var(--dim); font-size: 12px; }
+  #pp { width: 44px; height: 44px; border-radius: 50%; background: var(--light); color: var(--on-light); }
+
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(160px + var(--safe-b)); z-index: 11;
+    background: var(--light); color: var(--on-light); padding: 8px 14px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90%; text-align: center; }
+  #toast.on { opacity: 1; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Alive<small id="machine"></small></h1>
+    <button class="chip" id="lite" title="Compressed: WAV, AIFF and FLAC play as AAC 128 kbps, about 1 MB per minute instead of 10–15. Original: the files as they are.">Quality: Original</button>
+    <button class="icon" id="reload" aria-label="Reload">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    </button>
+  </div>
+  <input type="search" id="q" placeholder="Search projects, tags, notes" autocomplete="off">
+  <div class="chips" id="chips"></div>
+</header>
+<div class="bar2">
+  <span class="count" id="count"></span>
+  <select id="sort" aria-label="Sort">
+    <option value="changed">Last changed</option>
+    <option value="rendered">Last rendered</option>
+    <option value="name">Name</option>
+  </select>
+  <button id="playall">▶ Play all</button>
+</div>
+<ul id="list"></ul>
+<div id="state"></div>
+
+<div id="sheet"></div>
+
+<div id="player">
+  <canvas id="pwave"></canvas>
+  <div class="ptime"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+  <div class="pl">
+    <button class="icon" id="prev" aria-label="Previous">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>
+    </button>
+    <button class="icon" id="pp" aria-label="Play"></button>
+    <button class="icon" id="next" aria-label="Next">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
+    </button>
+    <div class="t" id="ptitle"><div id="pt"></div><div id="ps"></div></div>
+    <button class="icon" id="pnote" aria-label="Note at this moment" title="Note at this moment">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>
+    </button>
+  </div>
+</div>
+<audio id="audio" preload="none"></audio>
+<div id="toast"></div>
+
+<script>
+"use strict";
+(function () {
+  var TOKEN_KEY = "alive.token", LITE_KEY = "alive.lite", SORT_KEY = "alive.sort";
+  var LIGHT = { wav: 1, aif: 1, aiff: 1, flac: 1, wma: 1 };
+  var TYPES = { wav: "audio/wav", mp3: "audio/mpeg", aif: "audio/aiff", aiff: "audio/aiff", flac: "audio/flac",
+                m4a: "audio/mp4", ogg: "audio/ogg", wma: "audio/x-ms-wma" };
+  var I = {
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+    bigplay: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',
+    bigpause: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+    dl: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>',
+    back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    starOn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+    starOff: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>'
+  };
+
+  // The token comes in the link's fragment (#t=…): a browser never sends that to a server,
+  // so it stays out of every log. Kept, and wiped from the address bar.
+  var m = /[#&]t=([^&]+)/.exec(location.hash);
+  if (m) {
+    try { localStorage.setItem(TOKEN_KEY, decodeURIComponent(m[1])); } catch (e) {}
+    history.replaceState(null, "", location.pathname);
+  }
+  function stored(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  var token = stored(TOKEN_KEY, "");
+
+  var $ = function (id) { return document.getElementById(id); };
+  var audio = $("audio");
+  var lite = stored(LITE_KEY, "0") === "1";
+  var sort = stored(SORT_KEY, "changed");
+  var projects = [], renders = {}, peaks = {};
+  var filter = "all", tagFilter = "", query = "", openId = null, editingNote = false;
+  var queue = [], qi = -1, playing = null, playingPid = null;
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function api(path, body) {
+    var opt = { headers: { "X-Alive-Token": token }, cache: "no-store" };
+    if (body) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function (r) {
+      if (r.status === 401) { var e = new Error("unpaired"); e.unpaired = true; throw e; }
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ("HTTP " + r.status)); });
+      return r.json();
+    });
+  }
+
+  function ago(ms) {
+    if (!ms) return "";
+    var d = (Date.now() - ms) / 1000;
+    if (d < 60) return "just now";
+    if (d < 3600) return Math.floor(d / 60) + " min ago";
+    if (d < 86400) return Math.floor(d / 3600) + " h ago";
+    if (d < 86400 * 7) return Math.floor(d / 86400) + " d ago";
+    var t = new Date(ms);
+    return t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: t.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+  }
+  function mb(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+  function clock(s) { if (!isFinite(s)) return "0:00"; s = Math.floor(s); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  var toastTimer;
+  function toast(text) {
+    $("toast").textContent = text; $("toast").classList.add("on");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { $("toast").classList.remove("on"); }, 2800);
+  }
+  function fail(e) { if (e && e.unpaired) unpaired(); else toast(e && e.message ? e.message : "Something went wrong"); }
+  function state(html) { $("state").innerHTML = html; }
+
+  function unpaired() {
+    $("list").innerHTML = ""; $("count").textContent = ""; $("chips").innerHTML = "";
+    closeCard();
+    state('<div class="msg"><h2>Not paired</h2>On the computer open Alive → Settings → Phone, switch the companion on and press <b>Pair phone</b>. Scan the QR code with this phone\'s camera.</div>');
+  }
+
+  // ------------------------------------------------------------------ loading
+
+  function load() {
+    if (!token) { unpaired(); return; }
+    if (!projects.length) state('<div class="empty">Loading…</div>');
+    api("/api/projects").then(function (d) {
+      projects = d.projects || [];
+      $("machine").textContent = d.machine ? "· " + d.machine : "";
+      state("");
+      renders = {};
+      chips(); draw();
+      if (openId) { if (projectById(openId)) { drawCard(); loadRenders(openId); } else closeCard(); }
+    }).catch(function (e) {
+      if (e.unpaired) { unpaired(); return; }
+      state('<div class="msg"><h2>Can\'t reach Alive</h2>Check that Alive (or its background companion) is running on the computer.<br><br><button id="retry">Try again</button></div>');
+      $("retry").onclick = load;
+    });
+  }
+
+  function loadRenders(id) {
+    api("/api/renders/" + id).then(function (d) {
+      renders[id] = d.renders || [];
+      if (openId === id) drawCard();
+    }).catch(function (e) { renders[id] = []; if (openId === id) drawCard(); fail(e); });
+  }
+
+  function projectById(id) { for (var i = 0; i < projects.length; i++) if (projects[i].id === id) return projects[i]; return null; }
+
+  // ------------------------------------------------------------------ list
+
+  function chips() {
+    var count = {};
+    projects.forEach(function (p) { p.tags.forEach(function (t) { count[t] = (count[t] || 0) + 1; }); });
+    var tags = Object.keys(count).sort(function (a, b) { return count[b] - count[a] || a.localeCompare(b); });
+    if (tagFilter && !count[tagFilter]) tagFilter = "";
+    function chip(label, attr, on) { return '<button class="chip' + (on ? " on" : "") + '" ' + attr + '>' + label + '</button>'; }
+    var html = [chip("All", 'data-f="all"', filter === "all" && !tagFilter),
+                chip("With renders", 'data-f="renders"', filter === "renders"),
+                chip("Pinned", 'data-f="pinned"', filter === "pinned"),
+                chip("Last 7 days", 'data-f="recent"', filter === "recent")];
+    tags.forEach(function (t) { html.push(chip("#" + esc(t), 'data-t="' + esc(t) + '"', tagFilter === t)); });
+    $("chips").innerHTML = html.join("");
+  }
+
+  $("chips").onclick = function (e) {
+    var b = e.target.closest(".chip"); if (!b) return;
+    if (b.dataset.f) { filter = b.dataset.f; if (filter === "all") tagFilter = ""; }
+    if (b.dataset.t != null) tagFilter = tagFilter === b.dataset.t ? "" : b.dataset.t;
+    chips(); draw();
+  };
+
+  function visible() {
+    var q = query.trim().toLowerCase(), week = Date.now() - 7 * 86400000;
+    var list = projects.filter(function (p) {
+      if (filter === "renders" && !p.hasRenders) return false;
+      if (filter === "pinned" && !p.pinned) return false;
+      if (filter === "recent" && !(p.modified > week || p.renderTime > week)) return false;
+      if (tagFilter && p.tags.indexOf(tagFilter) < 0) return false;
+      if (!q) return true;
+      return (p.name + " " + p.set + " " + p.place + " " + p.tags.join(" ") + " " + p.note + " " + p.key).toLowerCase().indexOf(q) >= 0;
+    });
+    list.sort(function (a, b) {
+      if (sort === "name") return a.name.localeCompare(b.name);
+      if (sort === "rendered") return (b.renderTime || 0) - (a.renderTime || 0) || b.modified - a.modified;
+      return b.modified - a.modified;
+    });
+    return list;
+  }
+
+  function when(p) { return sort === "rendered" && p.renderTime ? "rendered " + ago(p.renderTime) : ago(p.modified); }
+
+  function draw() {
+    var list = visible();
+    $("count").textContent = list.length === projects.length ? projects.length + " projects" : list.length + " of " + projects.length;
+    if (projects.length && !list.length) state('<div class="empty">Nothing matches</div>');
+    else if (!projects.length && token) state('<div class="empty">The catalog is empty. Add project folders in Alive on the computer.</div>');
+    else if ($("state").querySelector(".empty")) state("");
+
+    $("list").innerHTML = list.map(function (p) {
+      var now = playingPid === p.id;
+      return '<li class="proj' + (now ? " now" : "") + '" data-id="' + p.id + '"><div class="row">' +
+        (p.hasRenders ? '<button class="rplay" aria-label="Play">' + (now && !audio.paused ? I.pause : I.play) + '</button>' : "") +
+        '<div class="main">' +
+        '<div class="name">' + (p.pinned ? '<span class="star">★</span> ' : "") + esc(p.name) + '</div>' +
+        '<div class="meta">' + esc([p.place, when(p), p.tempo ? p.tempo + " BPM" : "", p.key].filter(Boolean).join(" · ")) + '</div>' +
+        (p.tags.length ? '<div class="tags">' + p.tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+        '</div><div class="side">' + (p.versions > 1 ? p.versions + " sets" : "") + '</div></div></li>';
+    }).join("");
+  }
+
+  // Bars of the envelope, the played part brighter.
+  function wave(cv, data, played) {
+    var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    var g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if (!data || !data.length || data === "loading") return;
+    var bars = Math.max(8, Math.floor(w / 3)), step = data.length / bars, cw = css("--wave"), cp = css("--played");
+    for (var i = 0; i < bars; i++) {
+      var v = 0, a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step));
+      for (var j = a; j < b && j < data.length; j++) v = Math.max(v, data[j]);
+      var bh = Math.max(2, v / 100 * h);
+      g.fillStyle = (i + 0.5) / bars < played ? cp : cw;
+      g.fillRect(i * 3, (h - bh) / 2, 2, bh);
+    }
+  }
+
+  $("list").onclick = function (e) {
+    var li = e.target.closest("li[data-id]"); if (!li) return;
+    if (e.target.closest(".rplay")) {
+      if (playingPid === li.dataset.id && playing) toggle();
+      else playFrom(li.dataset.id, null);
+      return;
+    }
+    openCard(li.dataset.id);
+  };
+
+  // ------------------------------------------------------------------ project card
+
+  function openCard(id) {
+    openId = id; editingNote = false;
+    document.body.classList.add("locked");
+    $("sheet").classList.add("on");
+    $("sheet").scrollTop = 0;
+    history.pushState({ card: id }, "");
+    drawCard();
+    loadRenders(id);
+  }
+  function closeCard() {
+    if (!openId) return;
+    openId = null;
+    $("sheet").classList.remove("on");
+    document.body.classList.remove("locked");
+    draw();
+  }
+  window.addEventListener("popstate", function () { if (openId) closeCard(); });
+
+  function noteHtml(p) {
+    if (editingNote)
+      return '<textarea id="noteed">' + esc(p.note) + '</textarea><div class="btns"><button id="notecancel">Cancel</button><button class="pri" id="notesave">Save</button></div>';
+    if (!p.note) return '<div class="meta">No notes yet</div>';
+    return p.note.split(/\r?\n/).map(function (line, i) {
+      var t = /^\s*\[( |x|X)\]\s?(.*)$/.exec(line);
+      if (t) return '<div class="todo' + (t[1] === " " ? "" : " done") + '" data-line="' + i + '"><i>' + (t[1] === " " ? "" : "✓") + '</i><span>' + esc(t[2]) + '</span></div>';
+      return '<div class="note">' + (esc(line) || "&nbsp;") + '</div>';
+    }).join("");
+  }
+
+  function drawCard() {
+    var p = projectById(openId);
+    if (!p) return;
+    var keep = editingNote && $("noteed") ? $("noteed").value : null;
+    var rs = renders[p.id];
+    var grid = [["Changed", ago(p.modified)], ["Rendered", p.renderTime ? ago(p.renderTime) : "—"],
+                ["Tempo", p.tempo ? p.tempo + " BPM" : "—"], ["Key", p.key || "—"],
+                ["Sets", p.versions], ["Tracks", p.tracks || "—"],
+                ["Folder", p.place || "—"], ["Live", p.live || "—"]];
+    $("sheet").innerHTML =
+      '<div class="sh-top"><button class="icon" id="back" aria-label="Back">' + I.back + '</button><h2>' + esc(p.name) + '</h2>' +
+      '<button class="icon" id="pin" aria-label="' + (p.pinned ? "Unpin" : "Pin") + '">' + (p.pinned ? I.starOn : I.starOff) + '</button></div>' +
+      '<div class="sec"><div class="grid">' + grid.map(function (g) { return '<div><b>' + g[0] + '</b>' + esc(g[1]) + '</div>'; }).join("") + '</div>' +
+      (p.set && p.set !== p.name ? '<div class="meta" style="margin-top:10px">Newest set: ' + esc(p.set) + '</div>' : "") + '</div>' +
+      '<div class="sec"><h3><span>Renders</span></h3>' + rendersHtml(p, rs) + '</div>' +
+      '<div class="sec"><h3><span>Tags</span></h3><div class="tags">' +
+        p.tags.map(function (t) { return '<span class="tag">' + esc(t) + '<span class="x" data-tag="' + esc(t) + '">×</span></span>'; }).join("") +
+        '<button class="add" id="addtag">+ tag</button></div></div>' +
+      '<div class="sec"><h3><span>Notes</span>' + (editingNote ? "" : '<button id="addtodo">+ to-do</button><button id="editnote">Edit</button>') + '</h3>' + noteHtml(p) + '</div>';
+    if (keep != null) $("noteed").value = keep;
+    paintMinis();
+  }
+
+  function rendersHtml(p, rs) {
+    if (!rs) return '<div class="meta">Loading…</div>';
+    if (!rs.length) return '<div class="meta">No renders next to this project</div>';
+    return rs.map(function (r, i) {
+      var can = canPlay(r), now = playing && playing.id === r.id;
+      return '<div class="r' + (now ? " now" : "") + (can ? "" : " cant") + '" data-i="' + i + '">' +
+        '<div class="play">' + (now && !audio.paused ? I.pause : I.play) + '</div>' +
+        '<div class="t"><div>' + (r.pinned ? "★ " : "") + esc(r.name) + '</div><div class="sub">' +
+        esc([r.folder, light(r) ? r.ext.toUpperCase() + " → AAC" : r.ext.toUpperCase(), light(r) ? "" : mb(r.size), ago(r.modified)].filter(Boolean).join(" · ")) +
+        (can ? "" : " · can't play " + esc(r.ext.toUpperCase()) + " here") + '</div><canvas class="mini" data-rid="' + r.id + '"></canvas></div>' +
+        '<a class="act dl" href="' + audioUrl(r, true) + '" download aria-label="Download">' + I.dl + '</a></div>';
+    }).join("");
+  }
+
+  function paintMinis() {
+    Array.prototype.forEach.call($("sheet").querySelectorAll("canvas.mini"), function (cv) {
+      var rid = cv.dataset.rid;
+      var played = playing && playing.id === rid && audio.duration ? audio.currentTime / audio.duration : 0;
+      if (peaks[rid]) { wave(cv, peaks[rid], played); return; }
+      peaks[rid] = "loading";
+      api("/api/peaks/" + rid).then(function (d) {
+        peaks[rid] = d.peaks || [];
+        var c = $("sheet").querySelector('canvas.mini[data-rid="' + rid + '"]');
+        if (c) wave(c, peaks[rid], playing && playing.id === rid && audio.duration ? audio.currentTime / audio.duration : 0);
+        if (playing && playing.id === rid) paintPlayer();
+      }).catch(function () { delete peaks[rid]; });
+    });
+  }
+
+  function save(pid, body, ok) {
+    var p = projectById(pid); if (!p) return;
+    return api("/api/project/" + pid, body).then(function (d) {
+      p.tags = d.tags; p.note = d.note; p.pinned = d.pinned;
+      chips(); draw();
+      if (openId === pid) drawCard();
+      if (ok) toast(ok);
+    }).catch(fail);
+  }
+
+  $("sheet").onclick = function (e) {
+    var p = projectById(openId); if (!p) return;
+    var t = e.target;
+    if (t.closest("#back")) { history.back(); return; }
+    if (t.closest("#pin")) { save(p.id, { pinned: !p.pinned }, p.pinned ? "Unpinned" : "Pinned"); return; }
+    if (t.closest("#addtag")) {
+      var tag = prompt("New tag");
+      if (tag && tag.trim()) save(p.id, { tags: p.tags.concat([tag.trim()]) });
+      return;
+    }
+    var x = t.closest(".x");
+    if (x) { var rm = x.dataset.tag; save(p.id, { tags: p.tags.filter(function (s) { return s !== rm; }) }); return; }
+    if (t.closest("#editnote")) { editingNote = true; drawCard(); $("noteed").focus(); return; }
+    if (t.closest("#notecancel")) { editingNote = false; drawCard(); return; }
+    if (t.closest("#notesave")) { var text = $("noteed").value; editingNote = false; save(p.id, { note: text }, "Saved"); return; }
+    if (t.closest("#addtodo")) {
+      var todo = prompt("To-do");
+      if (todo && todo.trim()) save(p.id, { append: "[ ] " + todo.trim() });
+      return;
+    }
+    var td = t.closest(".todo");
+    if (td) {
+      var lines = p.note.split(/\r?\n/), i = +td.dataset.line;
+      lines[i] = lines[i].replace(/\[( |x|X)\]/, function (s, c) { return c === " " ? "[x]" : "[ ]"; });
+      save(p.id, { note: lines.join("\n") });
+      return;
+    }
+    var rs = renders[p.id] || [];
+    if (t.closest(".dl")) return;
+    var row = t.closest(".r");
+    if (row) {
+      var r = rs[+row.dataset.i]; if (!r) return;
+      if (playing && playing.id === r.id) { toggle(); return; }
+      if (canPlay(r)) playFrom(p.id, r);
+    }
+  };
+
+  // ------------------------------------------------------------------ player
+
+  function light(r) { return lite && !!LIGHT[r.ext]; }
+  function audioUrl(r, download) {
+    return "/api/audio/" + r.id + "?t=" + encodeURIComponent(token) + (download ? "&dl=1" : light(r) ? "&q=aac" : "");
+  }
+  function canPlay(r) {
+    if (light(r)) return audio.canPlayType("audio/mp4") !== "";
+    var t = TYPES[r.ext]; return !!t && audio.canPlayType(t) !== "";
+  }
+
+  // The queue is the projects of the list as it is now filtered and sorted, as in Alive on
+  // the computer: next and previous move between projects. Each project plays its newest
+  // render as Alive lists it first (looked up when its turn comes), or the render picked in its card.
+  function playFrom(pid, r) {
+    var ids = visible().filter(function (p) { return p.hasRenders; }).map(function (p) { return p.id; });
+    if (ids.indexOf(pid) < 0) ids.unshift(pid);
+    queue = ids.map(function (id) { return { pid: id, r: id === pid ? r : null }; });
+    qi = ids.indexOf(pid);
+    start();
+  }
+
+  function start() {
+    var cur = queue[qi]; if (!cur) return;
+    if (!cur.r) {
+      var got = function (list) {
+        var r = list.filter(canPlay)[0];
+        if (r) { cur.r = r; start(); }
+        else { queue.splice(qi, 1); if (qi < queue.length) start(); else sync(); }
+      };
+      if (renders[cur.pid]) got(renders[cur.pid]);
+      else api("/api/renders/" + cur.pid).then(function (d) { renders[cur.pid] = d.renders || []; got(renders[cur.pid]); }).catch(fail);
+      return;
+    }
+    playing = cur.r; playingPid = cur.pid;
+    audio.src = audioUrl(cur.r);
+    audio.play().catch(function () {});
+    $("player").classList.add("on");
+    var p = projectById(cur.pid);
+    $("pt").textContent = cur.r.name;
+    $("ps").textContent = p ? p.name : "";
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: cur.r.name, artist: p ? p.name : "", album: "Alive",
+        artwork: [{ src: "/icon.png", sizes: "256x256", type: "image/png" }]
+      });
+    }
+    if (!peaks[cur.r.id]) {
+      peaks[cur.r.id] = "loading";
+      var rid = cur.r.id;
+      api("/api/peaks/" + rid).then(function (d) { peaks[rid] = d.peaks || []; paintPlayer(); }).catch(function () { delete peaks[rid]; });
+    }
+    sync();
+  }
+
+  function toggle() { if (!playing) return; if (audio.paused) audio.play().catch(function () {}); else audio.pause(); }
+  function step(d) {
+    if (qi + d < 0 || qi + d >= queue.length) return;
+    qi += d; start();
+  }
+
+  function sync() {
+    $("pp").innerHTML = audio.paused ? I.bigplay : I.bigpause;
+    $("prev").disabled = qi <= 0;
+    $("next").disabled = qi >= queue.length - 1;
+    draw();
+    if (openId) drawCard();
+    paintPlayer();
+  }
+
+  function paintPlayer() {
+    var d = playing && peaks[playing.id];
+    wave($("pwave"), d, audio.duration ? audio.currentTime / audio.duration : 0);
+  }
+
+  function seekAt(e) {
+    if (!audio.duration) return;
+    var rect = $("pwave").getBoundingClientRect();
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * audio.duration;
+    paintPlayer();
+  }
+  var seeking = false;
+  $("pwave").addEventListener("pointerdown", function (e) { seeking = true; try { $("pwave").setPointerCapture(e.pointerId); } catch (x) {} seekAt(e); });
+  $("pwave").addEventListener("pointermove", function (e) { if (seeking) seekAt(e); });
+  $("pwave").addEventListener("pointerup", function () { seeking = false; });
+  $("pwave").addEventListener("pointercancel", function () { seeking = false; });
+
+  $("pp").onclick = toggle;
+  $("prev").onclick = function () { if (audio.currentTime > 3 || qi <= 0) audio.currentTime = 0; else step(-1); };
+  $("next").onclick = function () { step(1); };
+  $("ptitle").onclick = function () { if (playingPid && openId !== playingPid) openCard(playingPid); };
+
+  // A note at the current moment, into the project's notes in Alive.
+  $("pnote").onclick = function () {
+    if (!playing || !playingPid) return;
+    var at = clock(audio.currentTime), name = playing.name, pid = playingPid;
+    var text = prompt("Note at " + at + " in " + name);
+    if (!text || !text.trim()) return;
+    save(pid, { append: "[" + at + " · " + name + "] " + text.trim() }, "Added to the notes in Alive");
+  };
+
+  var lastPaint = 0;
+  audio.addEventListener("timeupdate", function () {
+    $("cur").textContent = clock(audio.currentTime);
+    $("dur").textContent = clock(audio.duration);
+    var now = Date.now();
+    if (now - lastPaint < 250) return;
+    lastPaint = now;
+    paintPlayer();
+    if (openId && playing) {
+      var mini = $("sheet").querySelector('canvas.mini[data-rid="' + playing.id + '"]');
+      if (mini && peaks[playing.id]) wave(mini, peaks[playing.id], audio.currentTime / audio.duration);
+    }
+  });
+  audio.addEventListener("loadedmetadata", function () { $("dur").textContent = clock(audio.duration); });
+  audio.addEventListener("play", sync);
+  audio.addEventListener("pause", sync);
+  audio.addEventListener("ended", function () { if (qi < queue.length - 1) step(1); else sync(); });
+  audio.addEventListener("error", function () { if (playing) $("ps").textContent = "Couldn't play this file"; });
+  audio.addEventListener("waiting", function () { if (playing && light(playing) && audio.currentTime < 0.1) $("ps").textContent = "Preparing a compressed copy…"; });
+  audio.addEventListener("playing", function () {
+    var c = queue[qi], p = c && projectById(c.pid);
+    $("ps").textContent = p ? p.name : "";
+  });
+
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.setActionHandler("play", function () { audio.play(); });
+    navigator.mediaSession.setActionHandler("pause", function () { audio.pause(); });
+    navigator.mediaSession.setActionHandler("previoustrack", function () { step(-1); });
+    navigator.mediaSession.setActionHandler("nexttrack", function () { step(1); });
+    try { navigator.mediaSession.setActionHandler("seekto", function (d) { audio.currentTime = d.seekTime; }); } catch (e) {}
+  }
+
+  // ------------------------------------------------------------------ header
+
+  function drawLite() { $("lite").textContent = lite ? "Quality: Compressed" : "Quality: Original"; $("lite").classList.toggle("on", lite); }
+  $("lite").onclick = function () { lite = !lite; store(LITE_KEY, lite ? "1" : "0"); drawLite(); if (openId) drawCard(); };
+  $("sort").value = sort;
+  $("sort").onchange = function () { sort = this.value; store(SORT_KEY, sort); draw(); };
+  $("playall").onclick = function () {
+    var ids = visible().filter(function (p) { return p.hasRenders; }).map(function (p) { return p.id; });
+    if (!ids.length) { toast("No renders among these projects"); return; }
+    playFrom(ids[0], null);
+    toast("Playing the newest render of " + ids.length + (ids.length === 1 ? " project" : " projects"));
+  };
+  $("q").addEventListener("input", function () { query = this.value; draw(); });
+  $("reload").onclick = load;
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && token && audio.paused && !editingNote) load(); });
+  var redraw = function () { draw(); if (openId && !editingNote) drawCard(); paintPlayer(); };
+  window.addEventListener("resize", redraw);
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    if (mq.addEventListener) mq.addEventListener("change", redraw); else if (mq.addListener) mq.addListener(redraw);
+  }
+
+  drawLite();
+  load();
+})();
+</script>
+</body>
+</html>

@@ -149,8 +149,9 @@ namespace AbletonManager
         [PreserveSig] int Slot09(); [PreserveSig] int Slot10(); [PreserveSig] int Slot11();
         [PreserveSig] int Slot12(); [PreserveSig] int Slot13(); [PreserveSig] int Slot14();
         [PreserveSig] int Slot15(); [PreserveSig] int Slot16(); [PreserveSig] int Slot17();
-        [PreserveSig] int Slot18(); [PreserveSig] int Slot19(); [PreserveSig] int Slot20();
-        [PreserveSig] int Slot21();
+        [PreserveSig] int Slot18();
+        [PreserveSig] int SetUINT32(ref Guid key, int value);
+        [PreserveSig] int Slot20(); [PreserveSig] int Slot21();
         [PreserveSig] int SetGUID(ref Guid key, ref Guid value);
     }
 

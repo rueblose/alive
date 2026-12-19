@@ -44,6 +44,16 @@ namespace AbletonManager
 
         // ------------------------------------------------------------------ reading
 
+        /// <summary>Forget what was read and read notes.cfg again on the next ask — for the
+        /// phone companion's background process, which does not write the file but sees Alive
+        /// change it.</summary>
+        internal static void Reload()
+        {
+            _byDir.Clear();
+            _loaded = false;
+            _unread = false;
+        }
+
         static void Load()
         {
             if (_loaded) return;

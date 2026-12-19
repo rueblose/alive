@@ -172,6 +172,28 @@ namespace AbletonManager
         /// settings are opened, and opening them writes this down.</summary>
         public string SeenUpdate = "";
 
+        // ------------------------------------------------------------------ phone
+
+        /// <summary>
+        /// Whether the phone companion listens on the local network — see MobileServer. Off by
+        /// default, like the update check: a fresh install opens no port.
+        /// </summary>
+        public bool MobileOn;
+
+        /// <summary>The TCP port it listens on.</summary>
+        public int MobilePort = MobileServer.DefaultPort;
+
+        /// <summary>The secret a paired phone shows with every request. Made the first time
+        /// the companion is switched on; a new one unpairs every phone at once.</summary>
+        public string MobileToken = "";
+
+        /// <summary>
+        /// Keep serving the phone when Alive is closed: a small process in the tray (Alive.exe
+        /// --companion, see Companion) that starts with Windows and holds the server. Off by
+        /// default.
+        /// </summary>
+        public bool MobileBackground;
+
         /// <summary>
         /// Where everything the program keeps lives. ALIVE_HOME moves all of it at once — every
         /// file goes through this one property — so a test bench or a screenshot session works
@@ -277,6 +299,14 @@ namespace AbletonManager
                     else if (key == "checkupdates") s.CheckUpdates = val == "1";
                     else if (key == "lastupdatecheck") s.LastUpdateCheck = val;
                     else if (key == "seenupdate") s.SeenUpdate = val;
+                    else if (key == "mobile") s.MobileOn = val == "1";
+                    else if (key == "mobileport")
+                    {
+                        int v;
+                        if (int.TryParse(val, out v) && v > 1023 && v < 65536) s.MobilePort = v;
+                    }
+                    else if (key == "mobiletoken") s.MobileToken = val;
+                    else if (key == "mobilebackground") s.MobileBackground = val == "1";
                 }
             }
             catch (Exception ex) { s._unread = true; Diag.Fail("settings.cfg: read", ex); }
@@ -356,6 +386,10 @@ namespace AbletonManager
                 sb.Append("checkupdates=").AppendLine(CheckUpdates ? "1" : "0");
                 if (LastUpdateCheck.Length > 0) sb.Append("lastupdatecheck=").AppendLine(LastUpdateCheck);
                 if (SeenUpdate.Length > 0) sb.Append("seenupdate=").AppendLine(SeenUpdate);
+                sb.Append("mobile=").AppendLine(MobileOn ? "1" : "0");
+                sb.Append("mobileport=").AppendLine(MobilePort.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (MobileToken.Length > 0) sb.Append("mobiletoken=").AppendLine(MobileToken);
+                sb.Append("mobilebackground=").AppendLine(MobileBackground ? "1" : "0");
                 WriteFile(FilePath, sb.ToString());
             }
             catch { }

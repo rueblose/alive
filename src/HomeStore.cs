@@ -20,6 +20,14 @@ namespace AbletonManager
 
         static string FilePath { get { return Path.Combine(Settings.Dir, "home.cfg"); } }
 
+        /// <summary>Read home.cfg again on the next ask — see ProjectMeta.Reload.</summary>
+        internal static void Reload()
+        {
+            _pins.Clear();
+            _loaded = false;
+            _unread = false;
+        }
+
         static void Load()
         {
             if (_loaded) return;

@@ -175,6 +175,12 @@ namespace AbletonManager
             catch (Exception ex) { _unread = true; Diag.Fail("previews.cfg: read", ex); }
         }
 
+        /// <summary>Read previews.cfg again on the next ask — see ProjectMeta.Reload.</summary>
+        internal static void Reload()
+        {
+            lock (Gate) { _map = null; _unread = false; }
+        }
+
         public static string Get(string projectRoot)
         {
             lock (Gate)

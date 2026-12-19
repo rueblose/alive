@@ -1353,6 +1353,14 @@ namespace AbletonManager
             Invalidate(true);
             _shown = true;
 
+            // The phone companion reads the same catalog the window shows; off unless the
+            // person switched it on in Settings.
+            MobileServer.Attach(this, delegate { return _index.Sets; });
+            MobileServer.Apply(_settings);
+            // Tags, notes and pins can now change from the phone too — possibly from the
+            // background process, which writes the files behind this window's back.
+            MetaSync.Start(this, delegate { Refill(); });
+
             if (_settings.IsFirstRun) { if (EditFolders(false, false)) { FlushPending(); return; } }
             StartScan(false);
             // No project folders means no scan of the sets to wait for — the library is walked
@@ -4337,6 +4345,7 @@ namespace AbletonManager
             if (_player != null && !_player.IsDisposed) { try { _player.Close(); } catch { } }
             _previewTimer.Stop();
             _preview.Dispose();
+            MobileServer.Stop();
             base.OnFormClosing(e);
         }
     }

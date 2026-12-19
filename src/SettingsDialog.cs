@@ -45,6 +45,15 @@ namespace AbletonManager
         readonly PillToggle _autoUpdate = new PillToggle();
         readonly GlassButton _restart = new GlassButton();
 
+        readonly PillToggle _mobileOn = new PillToggle();
+        readonly GlassButton _pair = new GlassButton();
+        readonly PillToggle _backgroundOn = new PillToggle();
+
+        /// <summary>The background process reports through a file; while the window is open
+        /// it is looked at once a second, and the rows redrawn when what they say changed.</summary>
+        readonly Timer _phoneTimer = new Timer();
+        string _phoneShown = "";
+
         /// <summary>The transparency toggle or the scale was touched — we offer a restart. This
         /// used to be asked by a system MessageBox: a foreign style over a glass window, and a
         /// mandatory answer to an accidental click on top of that.</summary>
@@ -155,6 +164,46 @@ namespace AbletonManager
             _autoUpdate.CheckedChanged += delegate { _s.CheckUpdates = _autoUpdate.Checked; };
             State(_autoUpdate);
 
+            _mobileOn.Checked = _s.MobileOn;
+            _mobileOn.CheckedChanged += delegate
+            {
+                _s.MobileOn = _mobileOn.Checked;
+                _s.Save();
+                // Right away rather than on closing: switching it on is when Windows asks
+                // about the firewall, and the person should see that next to the switch.
+                MobileServer.Apply(_s);
+                Relayout();
+            };
+            State(_mobileOn);
+
+            _backgroundOn.Checked = _s.MobileBackground;
+            _backgroundOn.CheckedChanged += delegate
+            {
+                _s.MobileBackground = _backgroundOn.Checked;
+                _s.Save();
+                MobileServer.Apply(_s);
+                Relayout();
+            };
+            State(_backgroundOn);
+
+            _phoneTimer.Interval = 1000;
+            _phoneTimer.Tick += delegate
+            {
+                if (!_s.MobileOn) return;
+                string now = MobileStatus();
+                if (now != _phoneShown) Relayout();
+            };
+            _phoneTimer.Start();
+
+            _pair.Text = "Pair phone";
+            _pair.FitToText(16);
+            _pair.Click += delegate
+            {
+                using (PhoneDialog d = new PhoneDialog(_s)) d.ShowDialog(this);
+                Relayout();
+            };
+            _body.Controls.Add(_pair);
+
             _update.Text = "Check for updates";
             _update.FitToText(16);
             _update.Click += delegate { OnUpdateButton(); };
@@ -189,7 +238,7 @@ namespace AbletonManager
 
             // One width for every button in the right column: three different widths gave three
             // different left edges in one column, and the right column fell apart.
-            GlassButton[] rightButtons = new GlassButton[] { _openCache, _rescan, _restart };
+            GlassButton[] rightButtons = new GlassButton[] { _openCache, _rescan, _restart, _pair };
             int buttonW = Sc(128);
             foreach (GlassButton b in rightButtons) buttonW = Math.Max(buttonW, b.Width);
             foreach (GlassButton b in rightButtons) b.Width = buttonW;
@@ -508,6 +557,26 @@ namespace AbletonManager
                  Settings.Dir);
 
             Separator(x, ref y, w);
+            Section(x, ref y, w, "Phone");
+            Line(x, ref y, w, h, _mobileOn,
+                 "Phone companion",
+                 MobileStatus());
+            _backgroundOn.Visible = _s.MobileOn;
+            // Decided into locals, not read back from Visible: a control reports Visible false
+            // until its window is shown, so the first layout would skip these rows and leave
+            // the controls at 0,0.
+            if (_s.MobileOn)
+            {
+                Line(x, ref y, w, h, _backgroundOn, "Keep running when Alive is closed",
+                     "A small process in the tray serves the phone and starts with Windows. The computer has to stay on and awake.");
+            }
+            _phoneShown = MobileStatus();
+            bool pair = _s.MobileOn && PhoneStatus.Current(_s).Running;
+            _pair.Visible = pair;
+            if (pair)
+                Line(x, ref y, w, h, _pair, "Pair a phone", "Shows a QR code to scan with the phone's camera.");
+
+            Separator(x, ref y, w);
             Section(x, ref y, w, "Appearance");
             Line(x, ref y, w, h, _scale,
                  "Interface scale",
@@ -578,6 +647,27 @@ namespace AbletonManager
             return y + scroll;
         }
 
+        /// <summary>What the switch's row says under its caption: what the companion is, and
+        /// whether it is actually listening.</summary>
+        string MobileStatus()
+        {
+            const string what = "Browse projects and listen to renders on a phone on the same Wi-Fi. Read-only: the phone cannot change anything.";
+            if (!_s.MobileOn) return what;
+            PhoneStatus st = PhoneStatus.Current(_s);
+            if (!st.Running)
+                return what + " Not running: " + (st.Error.Length > 0 ? st.Error : "unknown error") + ".";
+            List<string> a = MobileServer.LanAddresses();
+            return what + (st.Background ? " Running in the background on " : " Listening on ")
+                 + (a.Count > 0 ? a[0] : "port") + ":" + st.Port + ".";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _phoneTimer.Stop();
+            _phoneTimer.Dispose();
+            base.Dispose(disposing);
+        }
+
         bool _sizing;
 
         /// <summary>
@@ -586,7 +676,7 @@ namespace AbletonManager
         /// threefold, and a frame jumping about from that reads as a different window rather
         /// than as different content. Whatever does not fit scrolls inside the panel.
         /// </summary>
-        int WindowH { get { return Sc(915); } }      // measured: 914 at 125% type on a 96-dpi layout, with the row of links
+        int WindowH { get { return Sc(1100); } }     // measured 914 at 125% type on a 96-dpi layout before the Phone section; that section adds about 180 with the companion on (an estimate, not measured)
 
         /// <summary>Fit the window height to the content, but no taller than WindowH.</summary>
         void FitHeight(int need)
