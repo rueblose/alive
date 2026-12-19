@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -54,6 +54,9 @@ namespace AbletonManager
 
         /// <summary>Whether the summary above the project list is expanded.</summary>
         public bool OverviewOpen = true;
+        /// <summary>Sections of the set panel folded shut by their heading: "versions",
+        /// "samples", "plugins", comma-separated.</summary>
+        public string CollapsedSections = "";
 
         /// <summary>
         /// Turn the translucent window background off for good — the windows become flat and
@@ -240,6 +243,7 @@ namespace AbletonManager
                     else if (key == "pinnedfirst") s.PinnedFirst = val == "1";
                     else if (key == "hiddentags") s.HiddenTags = val;
                     else if (key == "overviewopen") s.OverviewOpen = val == "1";
+                    else if (key == "collapsedsections") s.CollapsedSections = val;
                     else if (key == "noglass") s.DisableGlass = val == "1";
                     else if (key == "smoothscroll") s.SmoothScroll = val == "1";
                     else if (key == "nosmoothscroll") s.SmoothScroll = val == "0";
@@ -325,6 +329,7 @@ namespace AbletonManager
                 sb.Append("pinnedfirst=").AppendLine(PinnedFirst ? "1" : "0");
                 if (HiddenTags.Length > 0) sb.Append("hiddentags=").AppendLine(HiddenTags);
                 sb.Append("overviewopen=").AppendLine(OverviewOpen ? "1" : "0");
+                if (CollapsedSections.Length > 0) sb.Append("collapsedsections=").AppendLine(CollapsedSections);
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");
                 sb.Append("smoothscroll=").AppendLine(SmoothScroll ? "1" : "0");
                 sb.Append("uiscale=").AppendLine(UiScale.ToString(System.Globalization.CultureInfo.InvariantCulture));

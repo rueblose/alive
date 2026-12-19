@@ -43,6 +43,76 @@ namespace AbletonManager
         readonly List<Action> _linkClicks = new List<Action>();
         int _linkRowHot = -1;
 
+        // Sections of a set folded shut by a click on their heading — Versions, Samples,
+        // Plugins. Not everyone needs those lists every time; the choice outlives the run
+        // (Settings.CollapsedSections, saved by MainForm on FoldChanged).
+        readonly HashSet<string> _collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly List<Rectangle> _foldRects = new List<Rectangle>();
+        readonly List<string> _foldKeys = new List<string>();
+        int _foldHot = -1;
+        public event Action FoldChanged;
+
+        public void SetCollapsed(string text)
+        {
+            _collapsed.Clear();
+            foreach (string k in (text ?? "").Split(','))
+                if (k.Trim().Length > 0) _collapsed.Add(k.Trim());
+            Invalidate();
+        }
+
+        public string CollapsedText
+        {
+            get { List<string> l = new List<string>(_collapsed); l.Sort(StringComparer.Ordinal); return string.Join(",", l.ToArray()); }
+        }
+
+        bool Folded(string key) { return _collapsed.Contains(key); }
+
+        void ToggleFold(string key)
+        {
+            if (!_collapsed.Remove(key)) _collapsed.Add(key);
+            Invalidate();
+            if (FoldChanged != null) FoldChanged();
+        }
+
+        /// <summary>A section heading that folds: a small arrow — pointing right when shut,
+        /// down when open — then the title. The arrow and the title together are the hit
+        /// target, so whatever sits opposite the heading (missing count, "copy list") stays
+        /// its own. Returns the left edge after the arrow and the width of the target.</summary>
+        int FoldArrow(Graphics g, string key, int y, out bool hot)
+        {
+            hot = _foldHot == _foldKeys.Count;
+            int box = Sc(16);
+            if (!Below(y + Sc(28)))
+            {
+                float cx = Pad + box / 2f - Sc(2), cy = y + Sc(28) / 2f, a = Sc(4);
+                using (Pen pen = new Pen(hot ? Color.White : Theme.TextDim, 1.6f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    PointF[] pts = Folded(key)
+                        ? new PointF[] { new PointF(cx - a * 0.5f, cy - a), new PointF(cx + a * 0.5f, cy), new PointF(cx - a * 0.5f, cy + a) }
+                        : new PointF[] { new PointF(cx - a, cy - a * 0.5f), new PointF(cx, cy + a * 0.5f), new PointF(cx + a, cy - a * 0.5f) };
+                    g.DrawLines(pen, pts);
+                }
+            }
+            return Pad + box;
+        }
+
+        /// <summary>The arrow and a dim title on one line of 28; registers the hit target and
+        /// returns the y under the line.</summary>
+        int FoldHead(Graphics g, string key, string title, int y, int w)
+        {
+            bool hot;
+            int x = FoldArrow(g, key, y, out hot);
+            int tw = TextRenderer.MeasureText(g, title, Theme.FLabel, new Size(w, Sc(28)), PanelLeft).Width;
+            if (!Below(y + Sc(28)))
+                Chrome.DrawText(g, title, Theme.FLabel, new Rectangle(x, y, Pad + w - x, Sc(28)),
+                                hot ? Color.White : Theme.TextDim, PanelLeft);
+            _foldRects.Add(new Rectangle(Pad, y, x - Pad + tw, Sc(28)));
+            _foldKeys.Add(key);
+            return y + Sc(28);
+        }
+
         // Projects by month for a folder or a sample: a count a month from _monthsFrom up to
         // this month; empty — nothing to draw. See CountMonths and UsageChart.
         int[] _months = new int[0];
@@ -657,7 +727,11 @@ namespace AbletonManager
             bool n = taskHot < 0 && _set != null && _mode == PanelMode.Set && _notesRect.Contains(p);
             bool vol = !_volRect.IsEmpty && _volRect.Contains(p);
             bool up = !_topRect.IsEmpty && _topRect.Contains(p);
-            if (up) { t = l = n = wave = vol = false; rowHot = pluginRowHot = linkRowHot = chartHot = -1; }
+            int foldHot = -1;
+            if (_mode == PanelMode.Set && _set != null)
+                for (int i = 0; i < _foldRects.Count; i++)
+                    if (_foldRects[i].Contains(p)) { foldHot = i; break; }
+            if (up) { t = l = n = wave = vol = false; rowHot = pluginRowHot = linkRowHot = chartHot = foldHot = -1; }
 
             bool copyPluginsHot = false;
             bool pluginsSectionHot = false;
@@ -673,13 +747,15 @@ namespace AbletonManager
             if (t != _thumbHot || l != _linkHot || n != _notesHot || up != _topHot || wave != _waveHot
                 || vol != _volHot || taskHot != _taskHot
                 || rowHot != _setRowHot || pluginRowHot != _pluginRowHot || linkRowHot != _linkRowHot
-                || chartHot != _chartHot || copyPluginsHot != _copyPluginsHot || pluginsSectionHot != _pluginsSectionHot)
+                || chartHot != _chartHot || copyPluginsHot != _copyPluginsHot || pluginsSectionHot != _pluginsSectionHot
+                || foldHot != _foldHot)
             {
                 _thumbHot = t; _linkHot = l; _notesHot = n; _topHot = up; _waveHot = wave; _volHot = vol;
                 _taskHot = taskHot;
                 _setRowHot = rowHot; _pluginRowHot = pluginRowHot; _linkRowHot = linkRowHot; _chartHot = chartHot;
                 _copyPluginsHot = copyPluginsHot; _pluginsSectionHot = pluginsSectionHot;
-                Cursor = (t || l || n || up || wave || vol || taskHot >= 0 || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot)
+                _foldHot = foldHot;
+                Cursor = (t || l || n || up || wave || vol || taskHot >= 0 || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot || foldHot >= 0)
                        ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
@@ -689,8 +765,9 @@ namespace AbletonManager
         {
             if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot || _taskHot >= 0
                 || _setRowHot >= 0 || _pluginRowHot >= 0 || _linkRowHot >= 0 || _chartHot >= 0
-                || _copyPluginsHot || _pluginsSectionHot)
+                || _copyPluginsHot || _pluginsSectionHot || _foldHot >= 0)
             {
+                _foldHot = -1;
                 _thumbHot = _linkHot = _notesHot = _topHot = _waveHot = _volHot = false;
                 _taskHot = -1;
                 _setRowHot = -1;
@@ -713,6 +790,11 @@ namespace AbletonManager
                 if (_copyPluginsHot)
                 {
                     CopyPluginsToClipboard();
+                    return;
+                }
+                if (_foldHot >= 0 && _foldHot < _foldKeys.Count)
+                {
+                    ToggleFold(_foldKeys[_foldHot]);
                     return;
                 }
                 if (_volHot)
@@ -807,6 +889,8 @@ namespace AbletonManager
             _pluginRowNames.Clear();
             _linkRects.Clear();
             _linkClicks.Clear();
+            _foldRects.Clear();
+            _foldKeys.Clear();
 
             if (_mode == PanelMode.Plugin) { PaintPlugin(g, Pad, y, w, over); return; }
             if (_mode == PanelMode.Folder) { PaintFolder(g, y, w, over); return; }
@@ -841,10 +925,11 @@ namespace AbletonManager
             // "Files:" heading over one number said little.
             int samplesY = y;
             string samplesHead = "Samples (" + _set.TotalRefs.ToString("N0", Inv) + ")";
-            if (_setFolders != null && _setFolders.Count > 0)
+            if (_setFolders != null && _setFolders.Count > 0 && !Folded("samples"))
             {
                 List<KeyValuePair<SampleFolder, int>> folders = _setFolders;
-                y = LinkList(g, samplesHead + ":", folders.Count, folders.Count,
+                y = FoldHead(g, "samples", samplesHead + ":", y, w);
+                y = LinkList(g, "", folders.Count, folders.Count,
                              delegate (int i) { return LibraryTitle(folders[i].Key); },
                              delegate (int i) { return folders[i].Value.ToString("N0", Inv); },
                              delegate (int i)
@@ -853,6 +938,8 @@ namespace AbletonManager
                                  return (Action)delegate { if (LibraryFolderRequested != null) LibraryFolderRequested(d); };
                              }, y, w) + Sc(24);
             }
+            else if (_setFolders != null && _setFolders.Count > 0)
+                y = FoldHead(g, "samples", samplesHead, y, w) + Sc(24);
             else
                 y = Line(g, samplesHead, Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(24);
             // Colour only when things are bad: the missing ones opposite the heading, as with
@@ -870,11 +957,24 @@ namespace AbletonManager
             Rectangle plugHead = new Rectangle(Pad, y, w, Sc(28));
             _plugHeadRect = plugHead;
             int missingW = 0;
+            // Folds only when there is a list to fold: "only Live's own devices" is one line.
+            bool canFold = _set.Plugins.Length > 0;
+            bool plugFolded = canFold && Folded("plugins");
+            int titleX = Pad;
+            bool foldHot = false;
+            string plugTitle = "Plugins" + " (" + _set.Plugins.Length + ")" + (plugFolded ? "" : ":");
+            if (canFold)
+            {
+                titleX = FoldArrow(g, "plugins", y, out foldHot);
+                int tw0 = TextRenderer.MeasureText(g, plugTitle, Theme.FLabel, new Size(w, Sc(28)), PanelLeft).Width;
+                _foldRects.Add(new Rectangle(Pad, y, titleX - Pad + tw0, Sc(28)));
+                _foldKeys.Add("plugins");
+            }
             if (!Below(plugHead.Bottom))
             {
-                string plugTitle = "Plugins" + " (" + _set.Plugins.Length + "):";
                 Chrome.DrawText(g, plugTitle,
-                                Theme.FLabel, plugHead, Theme.TextDim, PanelLeft);
+                                Theme.FLabel, new Rectangle(titleX, plugHead.Y, Pad + w - titleX, plugHead.Height),
+                                foldHot ? Color.White : Theme.TextDim, PanelLeft);
                 if (_set.MissingPlugins > 0)
                 {
                     string missingText = _set.MissingPlugins + " missing";
@@ -888,7 +988,7 @@ namespace AbletonManager
                     int titleW = TextRenderer.MeasureText(plugTitle, Theme.FLabel).Width;
                     string btnText = "copy list";
                     int btnW = TextRenderer.MeasureText(g, btnText, Theme.FLabel, new Size(w, plugHead.Height), PanelLeft).Width;
-                    int btnX = Pad + titleW + Sc(12);
+                    int btnX = titleX + titleW + Sc(12);
                     int maxRight = Pad + w - (_set.MissingPlugins > 0 ? missingW + Sc(12) : 0);
                     if (btnX + btnW > maxRight) btnX = Math.Max(Pad, maxRight - btnW);
                     _copyPluginsRect = new Rectangle(btnX, plugHead.Y, btnW, plugHead.Height);
@@ -904,7 +1004,9 @@ namespace AbletonManager
             }
             y += Sc(28) + Sc(8);
 
-            if (_set.Plugins.Length == 0)
+            if (plugFolded)
+                _plugSectionRect = new Rectangle(Pad, plugSecY, w, Sc(28));
+            else if (_set.Plugins.Length == 0)
                 y = Line(g, "only Live's own devices",
                          Theme.FLabel, Theme.TextDim, Pad, y, w);
             else
@@ -1150,8 +1252,9 @@ namespace AbletonManager
             List<SetEntry> all = Index.InSameFolder(_set);
             if (all.Count < 2) return y;
 
-            y = Line(g, "Versions" + " (" + all.Count + "):",
-                     Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(4);
+            if (Folded("versions"))
+                return FoldHead(g, "versions", "Versions (" + all.Count + ")", y, w) + Sc(14);
+            y = FoldHead(g, "versions", "Versions (" + all.Count + "):", y, w) + Sc(4);
 
             foreach (SetEntry v in all)
             {

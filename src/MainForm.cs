@@ -950,6 +950,12 @@ namespace AbletonManager
             _detail.StatusToastRequested += Notify;
             Controls.Add(_detail);
 
+            _detail.SetCollapsed(_settings.CollapsedSections);
+            _detail.FoldChanged += delegate
+            {
+                _settings.CollapsedSections = _detail.CollapsedText;
+                _settings.Save();
+            };
             _home.Overview.Open = _settings.OverviewOpen;
             _home.OverviewStateChanged += delegate
             {
