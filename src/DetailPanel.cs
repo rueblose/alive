@@ -835,27 +835,16 @@ namespace AbletonManager
             y = TagsAndNote(g, y, w);
             y = Versions(g, y, w);
 
-            // Files
-            y = Line(g, "Files:", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
-            if (!Below(y + Sc(28)))
-            {
-                // The number alone: "Files:" above already names it, and "78 files" said it twice.
-                Chrome.DrawText(g, _set.TotalRefs.ToString("N0", Inv), Theme.FLabel,
-                    new Rectangle(Pad, y, w, Sc(28)), Theme.Text, PanelLeft);
-                // Colour only when things are bad. A green zero promised an event that is not
-                // there, and red among it stopped catching the eye.
-                if (_set.MissingFiles > 0)
-                    Chrome.DrawText(g, _set.MissingFiles + " missing", Theme.FLabel,
-                        new Rectangle(Pad, y, w, Sc(28)), Theme.Red, PanelRight);
-            }
-            y += Sc(28) + Sc(24);
-
-            // Which folders of the sample library the set takes from — a click opens the folder
-            // on the Samples tab.
+            // Samples: TotalRefs counts only distinct clip samples (see ProjectIndex), so the
+            // number sits in the heading, and the folders of the sample library the set takes
+            // from follow under it — a click opens the folder on the Samples tab. A separate
+            // "Files:" heading over one number said little.
+            int samplesY = y;
+            string samplesHead = "Samples (" + _set.TotalRefs.ToString("N0", Inv) + ")";
             if (_setFolders != null && _setFolders.Count > 0)
             {
                 List<KeyValuePair<SampleFolder, int>> folders = _setFolders;
-                y = LinkList(g, "Sample folders (" + folders.Count.ToString("N0", Inv) + "):", folders.Count, folders.Count,
+                y = LinkList(g, samplesHead + ":", folders.Count, folders.Count,
                              delegate (int i) { return LibraryTitle(folders[i].Key); },
                              delegate (int i) { return folders[i].Value.ToString("N0", Inv); },
                              delegate (int i)
@@ -864,6 +853,13 @@ namespace AbletonManager
                                  return (Action)delegate { if (LibraryFolderRequested != null) LibraryFolderRequested(d); };
                              }, y, w) + Sc(24);
             }
+            else
+                y = Line(g, samplesHead, Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(24);
+            // Colour only when things are bad: the missing ones opposite the heading, as with
+            // Plugins. A green zero promised an event that is not there.
+            if (_set.MissingFiles > 0 && !Below(samplesY + Sc(28)))
+                Chrome.DrawText(g, _set.MissingFiles + " missing", Theme.FLabel,
+                    new Rectangle(Pad, samplesY, w, Sc(28)), Theme.Red, PanelRight);
 
             if (_set.Error.Length > 0)
                 y = Wrapped(g, _set.Error, Theme.FLabel, Theme.Red, Pad, y, w) + Sc(24);
