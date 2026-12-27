@@ -27,6 +27,7 @@ namespace AbletonManager
 
         readonly PillToggle _compat = new PillToggle();
         readonly PillToggle _smooth = new PillToggle();
+        readonly PillToggle _hints = new PillToggle();
         readonly Segmented _scale = new Segmented();
         readonly Segmented _theme = new Segmented();
 
@@ -112,6 +113,14 @@ namespace AbletonManager
                 Theme.SmoothScroll = _s.SmoothScroll;
             };
             State(_smooth);
+
+            _hints.Checked = _s.Hints;
+            _hints.CheckedChanged += delegate
+            {
+                _s.Hints = _hints.Checked;
+                Tips.Off = !_s.Hints;
+            };
+            State(_hints);
 
             // Said the positive way round: the switch is off when the glass is — as the other
             // two switches of a fresh install are.
@@ -605,6 +614,9 @@ namespace AbletonManager
             Line(x, ref y, w, h, _smooth,
                  "Smooth scrolling",
                  "");
+            Line(x, ref y, w, h, _hints,
+                 "Hints under the cursor",
+                 "Names of buttons and their keys, exact dates, long paths in full.");
             Line(x, ref y, w, h, _compat,
                  "Transparency",
                  "Glass behind the windows, with the dark theme. On Windows 10 it can make dragging a window lag.");

@@ -85,6 +85,9 @@ namespace AbletonManager
         /// </summary>
         public bool SmoothScroll;
 
+        /// <summary>Hints under the cursor, see Tips.</summary>
+        public bool Hints = true;
+
         /// <summary>
         /// The program's own scale on top of the Windows one, in percent: 75, 100 or 125 — see
         /// Look.
@@ -276,6 +279,7 @@ namespace AbletonManager
                     else if (key == "collapsedsections") s.CollapsedSections = val;
                     else if (key == "noglass") s.DisableGlass = val == "1";
                     else if (key == "smoothscroll") s.SmoothScroll = val == "1";
+                    else if (key == "hints") s.Hints = val != "0";
                     else if (key == "nosmoothscroll") s.SmoothScroll = val == "0";
                     else if (key == "uiscale")
                     {
@@ -320,6 +324,7 @@ namespace AbletonManager
             }
             catch (Exception ex) { s._unread = true; Diag.Fail("settings.cfg: read", ex); }
             Theme.SmoothScroll = s.SmoothScroll;
+            Tips.Off = !s.Hints;
             return s;
         }
 
@@ -372,6 +377,7 @@ namespace AbletonManager
                 sb.Append("overviewopen=").AppendLine(OverviewOpen ? "1" : "0");
                 if (CollapsedSections.Length > 0) sb.Append("collapsedsections=").AppendLine(CollapsedSections);
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");
+                sb.Append("hints=").AppendLine(Hints ? "1" : "0");
                 sb.Append("smoothscroll=").AppendLine(SmoothScroll ? "1" : "0");
                 sb.Append("uiscale=").AppendLine(UiScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 sb.Append("theme=").AppendLine(Appearance);

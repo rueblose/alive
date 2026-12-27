@@ -20,6 +20,10 @@ namespace AbletonManager
         const int DelayMs = 450;      // long enough not to flicker while the cursor passes by
         const int WarmMs = 400;       // a neighbour right after another one needs no waiting
 
+        /// <summary>No hints at all — a switch in the settings, for those who know the program by
+        /// heart.</summary>
+        public static bool Off;
+
         static readonly Timer _timer = new Timer();
         static TipWindow _window;
         static Control _owner;        // whose hint is shown or being waited for
@@ -54,7 +58,7 @@ namespace AbletonManager
         /// </summary>
         public static void Zone(Control c, Rectangle anchor, string text, string keys)
         {
-            if (string.IsNullOrEmpty(text)) { Hide(c); return; }
+            if (Off || string.IsNullOrEmpty(text)) { Hide(c); return; }
             if (_owner == c && _anchor == anchor && _text == text) return;
 
             bool warm = Shown || Environment.TickCount - _hiddenAt < WarmMs;

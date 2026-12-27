@@ -131,7 +131,7 @@ the colour show: tempo, number of tracks, year, and so on.
 
 `Ctrl ,` or the gear: the theme (light, dark or as in Windows), the interface scale (75, 100 or 125% on
 top of the Windows one), smooth scrolling, transparency for the dark theme and the update check (all
-three start off), and where the plugin list comes from. Everything applies at once.
+three start off), hints under the cursor (on), and where the plugin list comes from. Everything applies at once.
 
 **Updates.** Alive goes online only when you ask: press **Check for updates**, or turn on the daily
 check and a dot on the gear will tell you about a new version. Nothing about you or your library is
