@@ -500,7 +500,7 @@ namespace AbletonManager
             };
             Overview.TargetRequested += PickTarget;
             Overview.Ticked += delegate { if (TodosChanged != null) TodosChanged(); };
-            _field.Surface = Theme.Surface;
+            _field.Surface = Theme.QuietCardFill;
             _field.Waits = delegate { return _picking || Overview.OnTarget(Content(PointToClient(MousePosition))); };
             _field.Written += TodoWritten;
             Controls.Add(_field);

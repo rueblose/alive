@@ -147,6 +147,13 @@ namespace AbletonManager
             get { return Glass.Enabled ? Color.FromArgb(GlassAlpha, Bg) : Surface; }
         }
 
+        /// <summary>The same for a card drawn at rest with GlassSurfaceAlpha — the blocks of the
+        /// overview. A shade denser than the panel's.</summary>
+        public static Color QuietCardFill
+        {
+            get { return Glass.Enabled ? Color.FromArgb(GlassSurfaceAlpha, Bg) : Surface; }
+        }
+
         // The degree of "filling" in glass cards and buttons (see PaintGlassSurface) —
         // increasing for rest / hover / press-or-selected, in the same dark tone as the window
         // background itself, only denser. The numbers are not the alpha proportions of the flat
