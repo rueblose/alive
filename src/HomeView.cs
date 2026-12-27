@@ -27,6 +27,7 @@ namespace AbletonManager
         public event Action<SetEntry> RescueRequested;  // right click → the rescue helper
         public event Action<SetEntry> ExportRequested;  // right click → collect the project
         public event Action<SetEntry> NotesRequested;   // a click on the tags glyph — the tag editor
+        public event Action<Point> BulkMenuRequested;    // right click on one of several selected — the menu for all of them
         public event Action NewProjectRequested;       // the first card in Recent
 
         public SetFilter SetFilter;
@@ -185,6 +186,16 @@ namespace AbletonManager
         /// pop up under it.</summary>
         bool _tagsHot;
         SetEntry _selected;
+
+        /// <summary>
+        /// Every selected set while there is more than one, _selected among them; empty while
+        /// only one is. By path rather than by object: a rescan makes new objects for the same
+        /// files, and a star moves the tiles about — the selection stays through both.
+        /// </summary>
+        readonly HashSet<string> _marked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Where a Shift selection starts, as a path.</summary>
+        string _anchor;
 
         static readonly string[] Splashes = new string[]
         {
@@ -533,12 +544,158 @@ namespace AbletonManager
             set
             {
                 if (value != null && !HasTile(value)) value = null;
-                if (_selected == value) return;
+                _anchor = value != null ? value.Path : null;
+                if (_selected == value && _marked.Count == 0) return;
+                _marked.Clear();
                 _selected = value;
-                _newSelected = false;
-                Invalidate();
-                if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+                RaiseSelection();
             }
+        }
+
+        void RaiseSelection()
+        {
+            _newSelected = false;
+            Invalidate();
+            if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+        }
+
+        // ------------------------------------------------- several tiles at once
+        // The rules are the list's own (see RowListView): Ctrl adds or drops one, Shift takes
+        // everything from the anchor, a plain click goes back to a single tile.
+
+        public bool IsSelected(SetEntry s)
+        {
+            return s != null && (ReferenceEquals(s, _selected) || _marked.Contains(s.Path));
+        }
+
+        /// <summary>How many sets are selected: 0, 1 or more.</summary>
+        public int SelectionCount
+        {
+            get { return _marked.Count > 0 ? _marked.Count : _selected != null ? 1 : 0; }
+        }
+
+        /// <summary>Every selected set, in the order of the tiles.</summary>
+        public List<SetEntry> SelectedSets
+        {
+            get
+            {
+                List<SetEntry> list = new List<SetEntry>();
+                foreach (Tile t in _tiles) if (IsSelected(t.Set)) list.Add(t.Set);
+                return list;
+            }
+        }
+
+        public void SelectAll()
+        {
+            List<SetEntry> all = VisibleSets();
+            if (all.Count == 0) return;
+            _marked.Clear();
+            if (all.Count > 1) foreach (SetEntry s in all) _marked.Add(s.Path);
+            if (_selected == null) { _selected = all[0]; _anchor = _selected.Path; }
+            RaiseSelection();
+        }
+
+        /// <summary>Back to the current tile alone. false if there was nothing extra to
+        /// drop.</summary>
+        public bool CollapseSelection()
+        {
+            if (_marked.Count == 0) return false;
+            Selected = _selected;
+            return true;
+        }
+
+        /// <summary>Select the sets with these paths, those that have a tile; current is the
+        /// path of the one the keyboard goes on from. Does not scroll.</summary>
+        public void SelectSets(HashSet<string> paths, string current)
+        {
+            SetEntry cur = null, first = null;
+            _marked.Clear();
+            foreach (SetEntry s in VisibleSets())
+            {
+                if (!paths.Contains(s.Path)) continue;
+                _marked.Add(s.Path);
+                if (first == null) first = s;
+                if (string.Equals(s.Path, current, StringComparison.OrdinalIgnoreCase)) cur = s;
+            }
+            if (_marked.Count <= 1) _marked.Clear();
+            _selected = cur ?? first;
+            _anchor = _selected != null ? _selected.Path : null;
+            RaiseSelection();
+        }
+
+        /// <summary>Shift: the tiles from the anchor to this one.</summary>
+        void SelectRange(SetEntry to)
+        {
+            List<SetEntry> all = VisibleSets();
+            int b = all.IndexOf(to), a = -1;
+            for (int i = 0; i < all.Count && a < 0; i++)
+                if (string.Equals(all[i].Path, _anchor, StringComparison.OrdinalIgnoreCase)) a = i;
+            if (a < 0) a = _selected != null ? all.IndexOf(_selected) : b;
+            if (a < 0) a = b;
+
+            _anchor = all[a].Path;
+            _marked.Clear();
+            for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++) _marked.Add(all[i].Path);
+            if (_marked.Count <= 1) _marked.Clear();
+            _selected = to;
+            RaiseSelection();
+        }
+
+        /// <summary>Ctrl: the tile joins the selection or leaves it; the last one stays.</summary>
+        void ToggleSet(SetEntry s)
+        {
+            _anchor = s.Path;
+            if (_marked.Count == 0 && _selected != null) _marked.Add(_selected.Path);
+            if (!_marked.Contains(s.Path))
+            {
+                _marked.Add(s.Path);
+                _selected = s;
+            }
+            else if (_marked.Count > 1)
+            {
+                _marked.Remove(s.Path);
+                // The current one left — the nearest of the rest takes its place.
+                if (ReferenceEquals(s, _selected))
+                {
+                    List<SetEntry> all = VisibleSets();
+                    int at = all.IndexOf(s), best = -1;
+                    for (int i = 0; i < all.Count; i++)
+                        if (_marked.Contains(all[i].Path) && (best < 0 || Math.Abs(i - at) < Math.Abs(best - at)))
+                            best = i;
+                    if (best >= 0) _selected = all[best];
+                }
+            }
+            if (_marked.Count <= 1) _marked.Clear();
+            RaiseSelection();
+        }
+
+        /// <summary>After the tiles were laid out anew: whatever the search or a filter took away
+        /// leaves the selection — see HasTile.</summary>
+        void DropHidden()
+        {
+            if (_selected == null) return;
+            int had = _marked.Count;
+            SetEntry first = null;
+            if (had > 0)
+            {
+                HashSet<string> shown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (Tile t in _tiles)
+                    if (t.Set != null && _marked.Contains(t.Set.Path))
+                    {
+                        shown.Add(t.Set.Path);
+                        if (first == null) first = t.Set;
+                    }
+                _marked.IntersectWith(shown);
+                if (_marked.Count <= 1) _marked.Clear();
+            }
+
+            bool gone = !HasTile(_selected);
+            if (gone)
+            {
+                _selected = first;
+                _anchor = first != null ? first.Path : null;
+            }
+            if (gone || had != _marked.Count) RaiseSelection();
         }
 
         /// <summary>
@@ -552,7 +709,11 @@ namespace AbletonManager
         /// all the same, or it goes into focus navigation and the selection drives out of the
         /// catalog.
         /// </summary>
-        public bool MoveSelection(int dx, int dy)
+        public bool MoveSelection(int dx, int dy) { return MoveSelection(dx, dy, false); }
+
+        /// <summary>extend — Shift held: everything from the anchor to the new tile is
+        /// selected.</summary>
+        public bool MoveSelection(int dx, int dy, bool extend)
         {
             List<int> cells = new List<int>();
             for (int i = 0; i < _tiles.Count; i++) if (_tiles[i].Set != null) cells.Add(i);
@@ -568,7 +729,7 @@ namespace AbletonManager
 
             if (dx != 0)
             {
-                SelectTile(cells[Math.Max(0, Math.Min(cells.Count - 1, cur + dx))]);
+                SelectTile(cells[Math.Max(0, Math.Min(cells.Count - 1, cur + dx))], extend);
                 return true;
             }
 
@@ -583,7 +744,7 @@ namespace AbletonManager
                 long score = (long)Math.Abs(b.Y - from.Y) * 100000 + Math.Abs(b.X - from.X);
                 if (score < bestScore) { bestScore = score; best = i; }
             }
-            if (best >= 0) SelectTile(best);
+            if (best >= 0) SelectTile(best, extend);
             return true;
         }
 
@@ -599,9 +760,11 @@ namespace AbletonManager
             return false;
         }
 
-        void SelectTile(int i)
+        void SelectTile(int i) { SelectTile(i, false); }
+
+        void SelectTile(int i, bool extend)
         {
-            Selected = _tiles[i].Set;
+            if (extend) SelectRange(_tiles[i].Set); else Selected = _tiles[i].Set;
             EnsureTileVisible(_tiles[i].Bounds);
         }
 
@@ -789,8 +952,7 @@ namespace AbletonManager
             _contentHeight = y;
             ClampScroll();
 
-            // The search or a filter took the selected tile away — see HasTile.
-            if (_selected != null && !HasTile(_selected)) Selected = null;
+            DropHidden();
         }
 
         void BuildLayout(bool animate)
@@ -1300,7 +1462,22 @@ namespace AbletonManager
 
             if (e.Button == MouseButtons.Right)
             {
-                if (hit >= 0 && !_tiles[hit].IsNewProject) ShowMenu(_tiles[hit].Set, e.Location);
+                if (hit < 0 || _tiles[hit].IsNewProject) return;
+                // Past the selected ones the menu is of the tile under the cursor alone, and
+                // the selection says so.
+                if (_marked.Count > 0 && !IsSelected(_tiles[hit].Set)) Selected = _tiles[hit].Set;
+                ShowMenu(_tiles[hit].Set, e.Location);
+                return;
+            }
+
+            // With Ctrl or Shift the whole tile is one target, its buttons included: the hand
+            // is picking projects, and a play button in the way would start the sound instead.
+            if (Picking)
+            {
+                if (hit < 0 || _tiles[hit].IsNewProject) return;
+                if ((ModifierKeys & Keys.Shift) != 0) SelectRange(_tiles[hit].Set);
+                else ToggleSet(_tiles[hit].Set);
+                base.OnMouseDown(e);
                 return;
             }
 
@@ -1323,7 +1500,7 @@ namespace AbletonManager
             // it by accident, simply by clicking wide.
             if (_tiles[hit].IsNewProject)
             {
-                _selected = null;
+                Selected = null;
                 _newSelected = true;
                 Invalidate();
                 return;
@@ -1357,6 +1534,9 @@ namespace AbletonManager
             base.OnMouseDown(e);
         }
 
+        /// <summary>Ctrl or Shift is held: clicks gather a selection.</summary>
+        static bool Picking { get { return (ModifierKeys & (Keys.Control | Keys.Shift)) != 0; } }
+
         protected override void OnMouseUp(MouseEventArgs e)
         {
             _dragSet = null;
@@ -1370,6 +1550,9 @@ namespace AbletonManager
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
+            // Two quick Ctrl clicks are two picks, not an order to open the project.
+            if (Picking) { base.OnMouseDoubleClick(e); return; }
+
             bool play, pin, tags;
             int hit = TileAt(e.Location, out play, out pin, out tags);
             // The tags glyph already opened the editor on the first click — the second we
@@ -1398,6 +1581,12 @@ namespace AbletonManager
 
         void ShowMenu(SetEntry s, Point at)
         {
+            if (_marked.Count > 0 && IsSelected(s) && BulkMenuRequested != null)
+            {
+                BulkMenuRequested(at);
+                return;
+            }
+
             ContextMenuStrip m = DarkMenu.Create();
 
             ToolStripMenuItem open = new ToolStripMenuItem("Open in Live");
@@ -1939,7 +2128,7 @@ namespace AbletonManager
 
         void PaintTile(Graphics g, Tile t, Rectangle b, bool hot, float hoverFactor, float entrance)
         {
-            bool selected = _selected != null && ReferenceEquals(_selected, t.Set);
+            bool selected = IsSelected(t.Set);
             int alpha = (int)Math.Round(Theme.Lerp(Theme.GlassSurfaceAlpha, Theme.GlassSurfaceHotAlpha, hoverFactor) * entrance);
             float cardR = Sc(Theme.CardR);
 
@@ -2053,6 +2242,18 @@ namespace AbletonManager
                 else
                     Icons.Draw(g, isPlaying ? Glyph.Pause : Glyph.Play,
                                RectangleF.Inflate(pb, -Sc(9), -Sc(9)), iconC, 1.4f);
+            }
+
+            // With several picked, a tick on each: the outline alone is lost among a screenful of
+            // tiles. The bottom left of the picture is the one corner with no button in it.
+            if (selected && _marked.Count > 0)
+            {
+                int d = Sc(24);
+                RectangleF tick = new RectangleF(thumb.X + Sc(ThumbInset + PicInset + 8),
+                                                 thumb.Bottom - Sc(PicInset + 8) - d, d, d);
+                Theme.FillRound(g, tick, d / 2f, Color.FromArgb((int)Math.Round(255 * entrance), Theme.Light));
+                Icons.Draw(g, Glyph.Check, RectangleF.Inflate(tick, -Sc(6), -Sc(6)),
+                           Color.FromArgb((int)Math.Round(255 * entrance), Theme.OnLight), 1.6f);
             }
 
             // The star: always visible on a pinned one, under the cursor on the rest.

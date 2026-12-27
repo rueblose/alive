@@ -872,6 +872,9 @@ namespace AbletonManager
                 // The selected set travels from the tiles to the table and back: the tabs show
                 // one and the same thing, and there is no reason to lose one's place in the
                 // transition.
+                // Several go together. _home is still as the last layout left it, so it tells
+                // which of the two views is being left.
+                List<SetEntry> several = _home.Visible ? _home.SelectedSets : SetsOf(_list.SelectedRows);
                 SetEntry setFromTiles = _home.Selected;
                 RowData listRowBefore = _list.Selected;
                 SetEntry setFromList = listRowBefore != null ? listRowBefore.Tag as SetEntry : null;
@@ -892,6 +895,7 @@ namespace AbletonManager
                     if (target != null) _list.SelectRow(r => ReferenceEquals(r.Tag, target));
                     else RestoreLastSetSelection();
                 }
+                if (SetsDomain && several.Count > 1) RestoreSelectedPaths(PathsOf(several), _lastSetPath);
                 OnSelectionChanged();
             };
             Controls.Add(_mode);
@@ -1013,6 +1017,7 @@ namespace AbletonManager
             _home.ExportRequested += CollectSet;
             _home.SetPicked += NavigateToSet;          // a project from a day of the year of work
             _home.NotesRequested += EditNotes;
+            _home.BulkMenuRequested += BulkRowMenu;
             _home.SelectionChanged += delegate { OnSelectionChanged(); };
             _home.NewProjectRequested += delegate { NewProject(); };
 
@@ -1891,7 +1896,9 @@ namespace AbletonManager
                     && MoveSelection(k))
                     return true;
             }
-            // Shift+arrows widen the selection on the Sets table — for tagging many at once.
+            // Shift+arrows widen the selection of sets — for tagging many at once.
+            if (!_search.Box.Focused && (keyData & Keys.Modifiers) == Keys.Shift && Tiles
+                && MoveTiles(keyData & Keys.KeyCode, true)) return true;
             if (!_search.Box.Focused && (keyData & Keys.Modifiers) == Keys.Shift && TableView && SetsDomain)
             {
                 int step = 0;
@@ -1952,7 +1959,7 @@ namespace AbletonManager
             {
                 // Out of the list, Esc drops the extra rows of a multi-row selection and keeps
                 // the current one.
-                if (!typing) { if (TableView && _list.CollapseSelection()) e.Handled = true; return; }
+                if (!typing) { if (CollapseSelection()) e.Handled = true; return; }
                 // Nothing was found — there is nowhere to go from the field; Esc clears it.
                 if (_empty.Visible) { ResetSearchAndFilters(); e.Handled = true; return; }
                 if (_home.Visible) _home.Focus(); else _list.Focus();
@@ -1986,13 +1993,13 @@ namespace AbletonManager
             }
             else if (e.Control && e.KeyCode == Keys.T && !typing && SetsDomain)
             {
-                if (TableView && SelectedProjectDirs().Count > 1) EditTagsBulk();
+                if (SelectedProjectDirs().Count > 1) EditTagsBulk();
                 else EditNotes(SelectedSet());
                 e.Handled = e.SuppressKeyPress = true;
             }
-            else if (e.Control && e.KeyCode == Keys.A && !typing && SetsDomain && TableView)
+            else if (e.Control && e.KeyCode == Keys.A && !typing && SetsDomain)
             {
-                _list.SelectAll();
+                if (Tiles) _home.SelectAll(); else _list.SelectAll();
                 e.Handled = e.SuppressKeyPress = true;
             }
 
@@ -2251,7 +2258,7 @@ namespace AbletonManager
             string keepPath = keep != null ? keep.Path : null;
             int scroll = _list.ScrollOffset;
             int scrollX = _list.ScrollOffsetX;
-            HashSet<string> keepMany = !Tiles && _list.SelectionCount > 1 ? SelectedPaths() : null;
+            HashSet<string> keepMany = SetsDomain && SelectionCount > 1 ? SelectedPaths() : null;
 
             Refill(false);
 
@@ -3402,19 +3409,7 @@ namespace AbletonManager
         /// differently.</summary>
         bool MoveSelection(Keys k)
         {
-            if (Tiles)
-            {
-                switch (k)
-                {
-                    case Keys.Left: return _home.MoveSelection(-1, 0);
-                    case Keys.Right: return _home.MoveSelection(+1, 0);
-                    case Keys.Up: case Keys.PageUp: return _home.MoveSelection(0, -1);
-                    case Keys.Down: case Keys.PageDown: return _home.MoveSelection(0, +1);
-                    case Keys.Home: return _home.MoveSelection(-int.MaxValue / 2, 0);
-                    case Keys.End: return _home.MoveSelection(int.MaxValue / 2, 0);
-                }
-                return false;
-            }
+            if (Tiles) return MoveTiles(k, false);
 
             if (SamplesDomain && k == Keys.Right && PlaySelectedSample()) return true;
             if (SamplesDomain && (k == Keys.Left || k == Keys.Right)) return SampleTreeKey(k == Keys.Right);
@@ -3429,6 +3424,20 @@ namespace AbletonManager
                 case Keys.End: return _list.MoveSelection(+_list.Rows.Count);
             }
             return false;   // there is nowhere to go left and right in a list
+        }
+
+        bool MoveTiles(Keys k, bool extend)
+        {
+            switch (k)
+            {
+                case Keys.Left: return _home.MoveSelection(-1, 0, extend);
+                case Keys.Right: return _home.MoveSelection(+1, 0, extend);
+                case Keys.Up: case Keys.PageUp: return _home.MoveSelection(0, -1, extend);
+                case Keys.Down: case Keys.PageDown: return _home.MoveSelection(0, +1, extend);
+                case Keys.Home: return _home.MoveSelection(-int.MaxValue / 2, 0, extend);
+                case Keys.End: return _home.MoveSelection(int.MaxValue / 2, 0, extend);
+            }
+            return false;
         }
 
         /// <summary>Down from the search field: on into what it found, as from a browser's
@@ -3544,13 +3553,26 @@ namespace AbletonManager
         /// </summary>
         // ------------------------------------------------ several projects at once
 
-        /// <summary>The sets behind the selected rows of the table, in list order. A project
-        /// shown together with its versions may appear more than once.</summary>
+        /// <summary>The sets behind the selected rows of the table or the selected tiles, in the
+        /// order on screen. A project shown together with its versions may appear more than
+        /// once.</summary>
         List<SetEntry> SelectedSets()
         {
+            return Tiles ? _home.SelectedSets : SetsOf(_list.SelectedRows);
+        }
+
+        int SelectionCount { get { return Tiles ? _home.SelectionCount : _list.SelectionCount; } }
+
+        /// <summary>Back to the current set alone. false if only one was selected.</summary>
+        bool CollapseSelection()
+        {
+            return Tiles ? _home.CollapseSelection() : TableView && _list.CollapseSelection();
+        }
+
+        static List<SetEntry> SetsOf(List<RowData> rows)
+        {
             List<SetEntry> list = new List<SetEntry>();
-            if (Tiles) { if (_home.Selected != null) list.Add(_home.Selected); return list; }
-            foreach (RowData r in _list.SelectedRows)
+            foreach (RowData r in rows)
             {
                 SetEntry s = r.Tag as SetEntry;
                 if (s != null) list.Add(s);
@@ -3569,17 +3591,20 @@ namespace AbletonManager
             return dirs;
         }
 
-        HashSet<string> SelectedPaths()
+        HashSet<string> SelectedPaths() { return PathsOf(SelectedSets()); }
+
+        static HashSet<string> PathsOf(List<SetEntry> sets)
         {
             HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (SetEntry s in SelectedSets()) paths.Add(s.Path);
+            foreach (SetEntry s in sets) paths.Add(s.Path);
             return paths;
         }
 
-        /// <summary>After a rebuild: select again the rows whose sets have these paths. By
+        /// <summary>After a rebuild: select again the rows or tiles whose sets have these paths. By
         /// path, not by reference — a rescan makes new objects for the same files.</summary>
         void RestoreSelectedPaths(HashSet<string> paths, string currentPath)
         {
+            if (Tiles) { _home.SelectSets(paths, currentPath); return; }
             _list.SelectRows(
                 delegate (RowData r) { SetEntry s = r.Tag as SetEntry; return s != null && paths.Contains(s.Path); },
                 delegate (RowData r)
@@ -3615,12 +3640,13 @@ namespace AbletonManager
         }
 
         /// <summary>
-        /// The bar at the bottom of the list while several sets are selected — the actions of
+        /// The bar at the bottom of the list or the tiles while several sets are selected — the actions of
         /// the several-rows menu (BulkRowMenu), in sight instead of behind a right click.
         /// </summary>
         void UpdateSelectionBar()
         {
-            bool show = SetsDomain && !Tiles && _list.Visible && _list.SelectionCount > 1;
+            Control view = Tiles ? (Control)_home : _list;
+            bool show = SetsDomain && view.Visible && SelectionCount > 1;
             if (!show)
             {
                 if (_selBar.Visible) _selBar.Visible = false;
@@ -3642,9 +3668,9 @@ namespace AbletonManager
             if (anyUnpinned) _selBar.Add("Pin all", delegate { SetPinnedBulk(SelectedSets(), true); });
             if (anyPinned) _selBar.Add("Unpin all", delegate { SetPinnedBulk(SelectedSets(), false); });
             _selBar.Add("Copy paths", delegate { CopyPaths(SelectedSets()); });
-            _selBar.AddClose(delegate { _list.CollapseSelection(); });
+            _selBar.AddClose(delegate { CollapseSelection(); });
 
-            _selBar.PlaceIn(_list.Bounds);
+            _selBar.PlaceIn(view.Bounds);
             if (!_selBar.Visible) _selBar.Visible = true;
             _selBar.BringToFront();
             if (_toast.Visible) _toast.BringToFront();
@@ -3657,7 +3683,7 @@ namespace AbletonManager
             try { Clipboard.SetText(string.Join(Environment.NewLine, lines.ToArray())); } catch { }
         }
 
-        /// <summary>The menu for several selected rows: only what makes sense for all of them
+        /// <summary>The menu for several selected rows or tiles: only what makes sense for all of them
         /// at once, and nothing that touches the project files.</summary>
         void BulkRowMenu(Point at)
         {
@@ -3702,7 +3728,7 @@ namespace AbletonManager
             copy.Click += delegate { CopyPaths(sets); };
             m.Items.Add(copy);
 
-            m.Show(_list, at);
+            m.Show(Tiles ? (Control)_home : _list, at);
         }
 
         /// <summary>The library-wide tag list: rename, merge, remove. The tag filters follow a
@@ -3761,6 +3787,7 @@ namespace AbletonManager
             });
             MetaSync.PinsShown();
             RefreshPins();
+            if (Tiles) _home.RebuildTransition();
         }
 
         void EditNotes(SetEntry s)

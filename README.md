@@ -52,8 +52,8 @@ you saved on it.
   to it in one click. **Search** with `Ctrl F`. Pick the columns you want.
 - **Search everything** (`Ctrl K`): projects, plugins, samples and commands in one place.
 - **Tags and notes** (`Ctrl T`). They belong to the project folder, so they survive the day
-  `final 3.als` appears. Select several sets with `Ctrl`/`Shift`+click or `Ctrl A` and
-  `Ctrl T` adds or removes tags on all of them at once. Rename or merge a tag across the whole
+  `final 3.als` appears. Select several sets, in the list or among the tiles, with
+  `Ctrl`/`Shift`+click or `Ctrl A`, and `Ctrl T` adds or removes tags on all of them at once. Rename or merge a tag across the whole
   library from the row menu; hide projects by tag (`done`, `archive`) in Filters.
 - **To-dos in notes**: a line starting with `[ ]` is a checkbox you can tick in the details panel;
   the To-do column shows `2/5`.

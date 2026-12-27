@@ -107,8 +107,8 @@ namespace AbletonManager
             else
             {
                 SetEntry s = from.SelectedSet();
-                if (Tiles) _home.Selected = s;
-                else if (s != null) RestoreSelectedPaths(from.SelectedPaths(), s.Path);
+                if (s != null) RestoreSelectedPaths(from.SelectedPaths(), s.Path);
+                else if (Tiles) _home.Selected = null;
             }
 
             _home.ScrollOffset = (int)Math.Round(from._home.ScrollOffset * k);
