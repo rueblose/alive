@@ -40,8 +40,8 @@ hour you usually start, and how much the whole library weighs. Click a day to se
 you saved on it.
 
 Next to it is where to go on from, in three tabs. **Continue** is the project you worked on last,
-with its open to-dos and a button into Live. **To do** gathers the open to-dos (`[ ]` in a note) of
-every project, to tick right there. **Renders** plays the latest renders; drag one into Live to use
+with its open to-dos and a button into Live. **To do** gathers the open to-dos of every
+project, to add, change and tick right there. **Renders** plays the latest renders; drag one into Live to use
 it. The block needs a window about 900 pixels wide.
 
 ### Sets
@@ -60,8 +60,9 @@ it. The block needs a window about 900 pixels wide.
   `final 3.als` appears. Select several sets, in the list or among the tiles, with
   `Ctrl`/`Shift`+click or `Ctrl A`, and `Ctrl T` adds or removes tags on all of them at once. Rename or merge a tag across the whole
   library from the row menu; hide projects by tag (`done`, `archive`) in Filters.
-- **To-dos in notes**: a line starting with `[ ]` is a checkbox you can tick in the details panel;
-  the To-do column shows `2/5`.
+- **To-dos**: click `Add a to-do` in the details panel, in the overview or in the tags window, type,
+  press `Enter`. The box ticks one, a click on its text changes it, a right click deletes it. The
+  To-do column shows `2/5`.
 - **Undo** (`Ctrl Z`) for tags, notes, to-dos and stars.
 - Drag a project's latest render from its tile or row straight into Live.
 - Right-click Alive on the taskbar for the projects you worked on last; a click opens one in Live, even

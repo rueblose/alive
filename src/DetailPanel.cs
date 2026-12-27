@@ -152,7 +152,6 @@ namespace AbletonManager
         // The checkboxes of the note's to-do lines: where each is and which line of the note
         // it stands for. The whole row is the target, not only the little box.
         readonly List<Rectangle> _taskRects = new List<Rectangle>();
-        readonly List<int> _taskLines = new List<int>();
         int _taskHot = -1;
         bool _thumbHot, _linkHot, _notesHot, _topHot;
         bool _thumbRendering;
@@ -206,7 +205,7 @@ namespace AbletonManager
         public event Action<SetEntry> NotesRequested;
 
         /// <summary>A to-do in the note was ticked or unticked right in the panel.</summary>
-        public event Action<SetEntry> TaskToggled;
+        public event Action<string> TasksChanged;
         public event Action<SetEntry> SetRequested;
         public event Action<string> PluginRequested;
 
@@ -244,6 +243,10 @@ namespace AbletonManager
             // Secondary actions for a set are for a set only: a plugin has no .als of its own,
             // so there is nothing to mend. They live in a popup that rises from this button —
             // where they used to stand as separate pills.
+            _field.Surface = Theme.CardFill;
+            _field.Written += TaskWritten;
+            Controls.Add(_field);
+
             _toggle.Icon = Glyph.HiddenBtnsOpen;
             _toggle.Surface = Theme.CardFill;
             _toggle.Click += delegate { ShowActionMenu(); };
@@ -740,13 +743,14 @@ namespace AbletonManager
                 for (int i = 0; i < _taskRects.Count; i++)
                     if (_taskRects[i].Contains(p)) { taskHot = i; break; }
             bool n = taskHot < 0 && _set != null && _mode == PanelMode.Set && _notesRect.Contains(p);
+            bool add = _set != null && _mode == PanelMode.Set && _addRect.Contains(p);
             bool vol = !_volRect.IsEmpty && _volRect.Contains(p);
             bool up = !_topRect.IsEmpty && _topRect.Contains(p);
             int foldHot = -1;
             if (_mode == PanelMode.Set && _set != null)
                 for (int i = 0; i < _foldRects.Count; i++)
                     if (_foldRects[i].Contains(p)) { foldHot = i; break; }
-            if (up) { t = l = n = wave = vol = false; rowHot = pluginRowHot = linkRowHot = chartHot = foldHot = -1; }
+            if (up) { add = false; taskHot = -1; t = l = n = wave = vol = false; rowHot = pluginRowHot = linkRowHot = chartHot = foldHot = -1; }
 
             bool copyPluginsHot = false;
             bool pluginsSectionHot = false;
@@ -760,17 +764,18 @@ namespace AbletonManager
             }
 
             if (t != _thumbHot || l != _linkHot || n != _notesHot || up != _topHot || wave != _waveHot
-                || vol != _volHot || taskHot != _taskHot
+                || vol != _volHot || taskHot != _taskHot || add != _addHot
                 || rowHot != _setRowHot || pluginRowHot != _pluginRowHot || linkRowHot != _linkRowHot
                 || chartHot != _chartHot || copyPluginsHot != _copyPluginsHot || pluginsSectionHot != _pluginsSectionHot
                 || foldHot != _foldHot)
             {
                 _thumbHot = t; _linkHot = l; _notesHot = n; _topHot = up; _waveHot = wave; _volHot = vol;
                 _taskHot = taskHot;
+                _addHot = add;
                 _setRowHot = rowHot; _pluginRowHot = pluginRowHot; _linkRowHot = linkRowHot; _chartHot = chartHot;
                 _copyPluginsHot = copyPluginsHot; _pluginsSectionHot = pluginsSectionHot;
                 _foldHot = foldHot;
-                Cursor = (t || l || n || up || wave || vol || taskHot >= 0 || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot || foldHot >= 0)
+                Cursor = (t || l || n || up || add || wave || vol || taskHot >= 0 || rowHot >= 0 || pluginRowHot >= 0 || linkRowHot >= 0 || _copyPluginsHot || foldHot >= 0)
                        ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
@@ -779,13 +784,14 @@ namespace AbletonManager
         protected override void OnMouseLeave(EventArgs e)
         {
             Tips.Hide(this);
-            if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot || _taskHot >= 0
+            if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot || _taskHot >= 0 || _addHot
                 || _setRowHot >= 0 || _pluginRowHot >= 0 || _linkRowHot >= 0 || _chartHot >= 0
                 || _copyPluginsHot || _pluginsSectionHot || _foldHot >= 0)
             {
                 _foldHot = -1;
                 _thumbHot = _linkHot = _notesHot = _topHot = _waveHot = _volHot = false;
                 _taskHot = -1;
+                _addHot = false;
                 _setRowHot = -1;
                 _pluginRowHot = -1;
                 _linkRowHot = -1;
@@ -797,6 +803,8 @@ namespace AbletonManager
             }
             base.OnMouseLeave(e);
         }
+
+        protected override bool WantsRightClick { get { return true; } }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -831,13 +839,20 @@ namespace AbletonManager
                 }
                 if (_thumbHot && PreviewRequested != null) { PreviewRequested(); return; }
                 if (_linkHot && RevealRequested != null) { RevealRequested(); return; }
-                if (_taskHot >= 0 && _taskHot < _taskLines.Count && _set != null)
+                if (_taskHot >= 0 && _taskHot < _tasks.Count && _set != null)
                 {
+                    // The box ticks it, the words are there to be changed.
+                    if (e.X >= Pad + Sc(18)) { EditTask(_taskHot); return; }
                     string dir = _set.ProjectDir;
-                    int line = _taskLines[_taskHot];
+                    int line = _tasks[_taskHot].Line;
                     Undo.Do("to-do", delegate { ProjectMeta.ToggleTask(dir, line); });
-                    Invalidate();
-                    if (TaskToggled != null) TaskToggled(_set);
+                    TaskWritten(dir);
+                    return;
+                }
+                if (_addHot && _set != null)
+                {
+                    _field.Add(_set.ProjectDir);
+                    PlaceField();
                     return;
                 }
                 if (_notesHot && _set != null && NotesRequested != null)
@@ -870,6 +885,7 @@ namespace AbletonManager
                 }
                 if (EmptyClicked != null) EmptyClicked();
             }
+            else if (e.Button == MouseButtons.Right && TaskMenu(e.Location)) return;
             base.OnMouseDown(e);
         }
 
@@ -882,6 +898,13 @@ namespace AbletonManager
         }
 
         protected override void OnPaint(PaintEventArgs e)
+        {
+            _addRect = Rectangle.Empty;
+            PaintAll(e);
+            PlaceField();
+        }
+
+        void PaintAll(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             // The control's corners outside the rounded card are painted with the window
@@ -1114,9 +1137,10 @@ namespace AbletonManager
         {
             string dir = _set.ProjectDir;
             List<string> tags = ProjectMeta.TagsOf(dir);
-            string note = ProjectMeta.NoteOf(dir);
+            string note = ProjectMeta.PlainOf(ProjectMeta.NoteOf(dir));
             _taskRects.Clear();
-            _taskLines.Clear();
+            _tasks.Clear();
+            List<Todo> tasks = ProjectMeta.TasksIn(ProjectMeta.NoteOf(dir));
 
             int icon = Sc(15);
             int iconOffset = (int)Math.Round(icon * 0.16f);
@@ -1138,7 +1162,7 @@ namespace AbletonManager
                                 Theme.FBadge, new Rectangle(textX, y, textW, Sc(24)),
                                 _notesHot ? Theme.Text : Theme.TextDim, PanelLeft);
                 _notesRect = line;
-                return y + Sc(24) + Sc(14);
+                return Tasks(g, tasks, y + Sc(24) + Sc(6), w) + Sc(14);
             }
 
             if (tags.Count > 0)
@@ -1173,59 +1197,113 @@ namespace AbletonManager
             {
                 y = Line(g, "Note:", Theme.FLabel, _notesHot ? Theme.Text : Theme.TextDim,
                          Pad, y, w) + Sc(8);
-                y = NoteBody(g, note, y, w);
+                y = Wrapped(g, note, Theme.FLabel, Theme.Text, Pad, y, w) + Sc(4);
             }
 
             _notesRect = new Rectangle(iconLeft, top, w + iconOffset, Math.Max(Sc(24), y - top));
-            return y + Sc(14);
+            return Tasks(g, tasks, y + Sc(8), w) + Sc(14);
         }
 
-        /// <summary>
-        /// The note's text with its to-do lines ("[ ] fix sub") drawn as checkboxes. Plain
-        /// lines between them go out in runs, wrapped as before.
-        /// </summary>
-        int NoteBody(Graphics g, string note, int y, int w)
+        /// <summary>The to-dos with their boxes, and a row to add one. The heading only over a
+        /// list: alone, the row says enough by itself.</summary>
+        int Tasks(Graphics g, List<Todo> tasks, int y, int w)
         {
-            string[] lines = ProjectMeta.NoteLines(note);
-            System.Text.StringBuilder run = new System.Text.StringBuilder();
             int box = Sc(14);
             int textX = Pad + box + Sc(8);
             int textW = Math.Max(Sc(40), w - box - Sc(8));
 
-            for (int i = 0; i <= lines.Length; i++)
+            if (tasks.Count > 0) y = Line(g, "To do:", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
+            foreach (Todo t in tasks)
             {
-                bool done = false; string text = null;
-                bool task = i < lines.Length && ProjectMeta.ParseTask(lines[i], out done, out text);
-                if (!task && i < lines.Length)
-                {
-                    if (run.Length > 0) run.Append("\r\n");
-                    run.Append(lines[i]);
-                    continue;
-                }
-                // A task (or the end) closes the run of plain text before it.
-                string plain = run.ToString().Trim('\r', '\n');
-                if (plain.Length > 0) y = Wrapped(g, plain, Theme.FLabel, Theme.Text, Pad, y, w) + Sc(4);
-                run.Length = 0;
-                if (!task) break;
-
-                if (text.Length == 0) text = " ";
-                int th = TextRenderer.MeasureText(g, text, Theme.FLabel, new Size(textW, int.MaxValue), Chrome.Wrap).Height;
+                int th = TextRenderer.MeasureText(g, t.Text, Theme.FLabel, new Size(textW, int.MaxValue), Chrome.Wrap).Height;
                 int rowH = Math.Max(th, Sc(22));
                 bool hot = _taskRects.Count == _taskHot;
                 if (!Below(y + rowH))
                 {
                     Rectangle b = new Rectangle(Pad, y + (Math.Min(rowH, Sc(22)) - box) / 2, box, box);
-                    Chrome.PaintTick(g, b, done, hot, Theme.Sunken, Theme.Dpi);
+                    Chrome.PaintTick(g, b, t.Done, hot, Theme.Surface, Theme.Dpi);
                     int ty = y + Math.Max(0, (Sc(22) - TextRenderer.MeasureText(g, "Ag", Theme.FLabel).Height) / 2);
-                    TextRenderer.DrawText(g, text, done ? StrikeFont() : Theme.FLabel,
+                    TextRenderer.DrawText(g, t.Text, t.Done ? StrikeFont() : Theme.FLabel,
                                           new Rectangle(textX, ty, textW, th),
-                                          done ? Theme.TextDim : Theme.Text, Chrome.Wrap);
+                                          t.Done ? Theme.TextDim : Theme.Text, Chrome.Wrap);
                 }
                 _taskRects.Add(new Rectangle(Pad - Sc(4), y, w + Sc(4), rowH));
-                _taskLines.Add(i);
+                _tasks.Add(t);
                 y += rowH + Sc(4);
             }
-            return y;
+
+            _addRect = new Rectangle(Pad - Sc(4), y, w + Sc(4), Sc(24));
+            if (!Below(_addRect.Bottom))
+            {
+                Color ink = _addHot ? Theme.Text : Theme.TextDim;
+                Icons.Draw(g, Glyph.Plus, new RectangleF(Pad, y + (Sc(24) - box) / 2f, box, box), ink, 1.4f);
+                Chrome.DrawText(g, "Add a to-do", Theme.FLabel, new Rectangle(textX, y, textW, Sc(24)), ink, PanelLeft);
+            }
+            return _addRect.Bottom;
+        }
+
+        // ------------------------------------------------------------- writing a to-do
+
+        readonly TodoField _field = new TodoField();
+        readonly List<Todo> _tasks = new List<Todo>();
+        Rectangle _addRect;
+        bool _addHot;
+
+        /// <summary>A to-do is being typed: the keys belong to it, not to the list.</summary>
+        public bool Typing { get { return _field.Typing; } }
+        public bool TypedAnything { get { return _field.Box.Text.Length > 0; } }
+
+        /// <summary>The field onto its row — after every paint, for that is where the rows get
+        /// their places.</summary>
+        void PlaceField()
+        {
+            if (!_field.Visible) return;
+            Rectangle r = Rectangle.Empty;
+            if (_set != null && _mode == PanelMode.Set
+                && string.Equals(_field.Dir, _set.ProjectDir, StringComparison.OrdinalIgnoreCase))
+            {
+                if (_field.Adding) r = _addRect;
+                else
+                    for (int i = 0; i < _tasks.Count && i < _taskRects.Count; i++)
+                        if (_tasks[i].Line == _field.Line)
+                            r = new Rectangle(Pad + Sc(16), _taskRects[i].Y, _taskRects[i].Right - Pad - Sc(16), Sc(22));
+            }
+            // Another project came up in the panel: what is typed is kept for its own one. Not
+            // from within a paint, though.
+            if (r.IsEmpty) { _field.FinishLater(); return; }
+            int h = Sc(28);
+            r = new Rectangle(r.X, r.Y + (r.Height - h) / 2, r.Width, h);
+            if (_field.Bounds != r) _field.Bounds = r;
+        }
+
+        void TaskWritten(string dir)
+        {
+            Invalidate();
+            if (TasksChanged != null) TasksChanged(dir);
+        }
+
+        void EditTask(int i)
+        {
+            _field.Edit(_set.ProjectDir, _tasks[i].Line, _tasks[i].Text);
+            PlaceField();
+        }
+
+        /// <summary>The right button: only a to-do has a menu here.</summary>
+        bool TaskMenu(Point at)
+        {
+            if (_set == null || _mode != PanelMode.Set) return false;
+            int i = _taskRects.FindIndex(delegate (Rectangle r) { return r.Contains(at); });
+            if (i < 0 || i >= _tasks.Count) return false;
+            string dir = _set.ProjectDir;
+            Todo t = _tasks[i];
+            TodoField.Menu(this, at,
+                delegate { _field.Edit(dir, t.Line, t.Text); PlaceField(); },
+                delegate
+                {
+                    Undo.Do("to-do", delegate { ProjectMeta.EditTask(dir, t.Line, t.Text, ""); });
+                    TaskWritten(dir);
+                }, null);
+            return true;
         }
 
         Font _strike;

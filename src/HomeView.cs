@@ -492,6 +492,18 @@ namespace AbletonManager
             Overview.OpenRequested += delegate (SetEntry s) { if (Activated != null) Activated(s); };
             Overview.PlayRequested += delegate (SetEntry s) { if (PlayRequested != null) PlayRequested(s); };
             Overview.PreviewRequested += delegate (SetEntry s) { if (PreviewRequested != null) PreviewRequested(s); };
+            Overview.AddRequested += delegate (SetEntry s) { _field.Add(s.ProjectDir); PlaceField(); };
+            Overview.EditRequested += delegate (SetEntry s, int line, string text)
+            {
+                _field.Edit(s.ProjectDir, line, text);
+                PlaceField();
+            };
+            Overview.TargetRequested += PickTarget;
+            Overview.Ticked += delegate { if (TodosChanged != null) TodosChanged(); };
+            _field.Surface = Theme.Surface;
+            _field.Waits = delegate { return _picking || Overview.OnTarget(Content(PointToClient(MousePosition))); };
+            _field.Written += TodoWritten;
+            Controls.Add(_field);
             Overview.PickRequested += delegate (SetEntry s) { if (SetPicked != null) SetPicked(s); };
             Overview.StateChanged += delegate
             {
@@ -858,6 +870,77 @@ namespace AbletonManager
         }
 
         Point _dayMenuAt;
+
+        // ------------------------------------------------ writing a to-do in the summary
+
+        readonly TodoField _field = new TodoField();
+        bool _picking;
+
+        /// <summary>A to-do is being typed: the keys belong to it, not to the tiles.</summary>
+        public bool Typing { get { return _field.Typing; } }
+        public bool TypedAnything { get { return _field.Box.Text.Length > 0; } }
+
+        /// <summary>Keep the field on its row, wherever the scroll or a new layout has taken
+        /// it.</summary>
+        void PlaceField()
+        {
+            if (!_field.Visible) return;
+            Rectangle r = Overview.PlaceOf(_field);
+            if (r.IsEmpty) { _field.FinishLater(); return; }
+            r = OnScreen(r);
+            if (_field.Bounds != r) _field.Bounds = r;
+        }
+
+        /// <summary>A to-do was written, changed or ticked in the summary: the project panel
+        /// may be showing the same ones.</summary>
+        public event Action TodosChanged;
+
+        void TodoWritten(string dir)
+        {
+            Overview.TaskWritten(dir);
+            if (TodosChanged != null) TodosChanged();
+        }
+
+        /// <summary>Which project the new to-do is for. What is typed already stays.</summary>
+        void PickTarget()
+        {
+            ContextMenuStrip m = DarkMenu.Create();
+            foreach (SetEntry s in Overview.Targets(12))
+            {
+                SetEntry to = s;
+                ToolStripMenuItem item = new ToolStripMenuItem(s.Name);
+                item.Click += delegate
+                {
+                    Overview.SetTarget(to);
+                    _field.Add(to.ProjectDir);
+                    PlaceField();
+                };
+                m.Items.Add(item);
+            }
+            _picking = true;
+            m.Closed += delegate
+            {
+                _picking = false;
+                if (_field.Visible) _field.Box.Focus();
+            };
+            m.Show(this, _dayMenuAt);
+        }
+
+        /// <summary>The menu of a to-do under the cursor. false if there is none.</summary>
+        bool TaskMenu(Point at)
+        {
+            SetEntry s; int line; string text;
+            if (!Overview.TaskAt(Content(at), out s, out line, out text)) return false;
+            TodoField.Menu(this, at,
+                delegate { _field.Edit(s.ProjectDir, line, text); PlaceField(); },
+                delegate
+                {
+                    Undo.Do("to-do", delegate { ProjectMeta.EditTask(s.ProjectDir, line, text, ""); });
+                    TodoWritten(s.ProjectDir);
+                },
+                delegate { if (SetPicked != null) SetPicked(s); });
+            return true;
+        }
 
         /// <summary>The menu of the selected tile — for the context menu key on the
         /// keyboard.</summary>
@@ -1490,6 +1573,7 @@ namespace AbletonManager
 
             if (e.Button == MouseButtons.Right)
             {
+                if (hit < 0 && TaskMenu(e.Location)) return;
                 SetEntry over = hit < 0 ? Overview.SetAt(Content(e.Location)) : null;
                 if (over != null) { ShowMenu(over, e.Location); return; }
                 if (hit < 0 || _tiles[hit].IsNewProject) return;
@@ -1934,6 +2018,7 @@ namespace AbletonManager
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            PlaceField();
             Graphics g = e.Graphics;
             Chrome.PaintBase(this, g, e.ClipRectangle, Surface);
             if (_scrolling)

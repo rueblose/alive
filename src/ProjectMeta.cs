@@ -305,13 +305,99 @@ namespace AbletonManager
         public static void TaskCounts(string dir, out int done, out int total)
         {
             done = total = 0;
-            foreach (string line in NoteLines(NoteOf(dir)))
+            foreach (Todo t in TasksIn(NoteOf(dir)))
             {
-                bool d; string t;
-                if (!ParseTask(line, out d, out t)) continue;
                 total++;
-                if (d) done++;
+                if (t.Done) done++;
             }
+        }
+
+        /// <summary>The to-dos of a note, in its order.</summary>
+        public static List<Todo> TasksIn(string note)
+        {
+            List<Todo> list = new List<Todo>();
+            string[] lines = NoteLines(note);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                bool done; string text;
+                if (ParseTask(lines[i], out done, out text) && text.Length > 0)
+                    list.Add(new Todo { Line = i, Text = text, Done = done });
+            }
+            return list;
+        }
+
+        /// <summary>The note without its to-dos: what the person wrote as text.</summary>
+        public static string PlainOf(string note)
+        {
+            List<string> plain = new List<string>();
+            foreach (string line in NoteLines(note))
+            {
+                bool done; string text;
+                if (!ParseTask(line, out done, out text)) plain.Add(line);
+            }
+            return string.Join("\r\n", plain.ToArray()).Trim();
+        }
+
+        /// <summary>
+        /// The note again out of its text and its to-dos. While the text is the same, every
+        /// to-do stays on its line: somebody may have grouped them under headings. With the text
+        /// rewritten there is no telling where they belonged, and they go after it.
+        /// </summary>
+        public static string Compose(string old, string plain, IList<Todo> tasks)
+        {
+            plain = (plain ?? "").Trim();
+            List<string> lines = new List<string>();
+            int after = -1;                               // where the new ones go
+            if (string.Join("\n", NoteLines(plain)) == string.Join("\n", NoteLines(PlainOf(old))))
+            {
+                string[] was = NoteLines(old);
+                for (int i = 0; i < was.Length; i++)
+                {
+                    bool done; string text;
+                    if (!ParseTask(was[i], out done, out text)) { lines.Add(was[i]); continue; }
+                    foreach (Todo t in tasks)
+                        if (t.Line == i)
+                        {
+                            lines.Add(t.Done == done && t.Text == text ? was[i] : TaskLine(t));
+                            after = lines.Count;
+                        }
+                }
+            }
+            else
+            {
+                if (plain.Length > 0) lines.AddRange(NoteLines(plain));
+                foreach (Todo t in tasks) if (t.Line >= 0) lines.Add(TaskLine(t));
+            }
+            if (after < 0) after = lines.Count;
+            foreach (Todo t in tasks) if (t.Line < 0) lines.Insert(after++, TaskLine(t));
+            return string.Join("\r\n", lines.ToArray()).Trim();
+        }
+
+        static string TaskLine(Todo t)
+        {
+            return (t.Done ? "[x] " : "[ ] ") + t.Text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        }
+
+        public static void AddTask(string dir, string text)
+        {
+            string note = NoteOf(dir);
+            List<Todo> tasks = TasksIn(note);
+            tasks.Add(new Todo { Text = text });
+            Set(dir, TagsOf(dir), Compose(note, PlainOf(note), tasks));
+        }
+
+        /// <summary>Another text for the to-do on this line; an empty one deletes it. was — what
+        /// it read when it was shown: the note may have been rewritten since, from the phone for
+        /// one, and then nothing is touched.</summary>
+        public static void EditTask(string dir, int line, string was, string text)
+        {
+            string note = NoteOf(dir);
+            List<Todo> tasks = TasksIn(note);
+            Todo t = tasks.Find(delegate (Todo x) { return x.Line == line && x.Text == was; });
+            if (t == null) return;
+            t.Text = (text ?? "").Trim();
+            if (t.Text.Length == 0) tasks.Remove(t);
+            Set(dir, TagsOf(dir), Compose(note, PlainOf(note), tasks));
         }
 
         /// <summary>Tick or untick the to-do on line lineIndex of the note — only the mark

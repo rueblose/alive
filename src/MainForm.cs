@@ -980,7 +980,12 @@ namespace AbletonManager
             _detail.LibraryFolderRequested += OnLibraryFolderRequested;
             _detail.WaveClicked += OnWaveClicked;
             _detail.NotesRequested += EditNotes;
-            _detail.TaskToggled += RefreshTodoCells;
+            _detail.TasksChanged += delegate (string dir)
+            {
+                RefreshTodoCells(dir);
+                _home.Overview.TaskWritten(dir);
+            };
+            _home.TodosChanged += delegate { _detail.Invalidate(); };
             _detail.PreviewVolume = _settings.PreviewVolume;
             // Kept in the settings, written with them when the window closes.
             _detail.PreviewVolumeChanged += delegate (float v) { _settings.PreviewVolume = v; _preview.Volume = v; };
@@ -1887,6 +1892,15 @@ namespace AbletonManager
                 if ((keyData & Keys.Alt) == 0) return true;   // Alt+F4 and other system things — past us
             }
 
+            // A to-do is being typed: every key is its own, bar the undo of what is already kept.
+            if (Typing)
+            {
+                bool undo = keyData == (Keys.Control | Keys.Z) || keyData == (Keys.Control | Keys.Shift | Keys.Z)
+                         || keyData == (Keys.Control | Keys.Y);
+                if (!undo || (_home.Typing ? _home.TypedAnything : _detail.TypedAnything))
+                    return base.ProcessCmdKey(ref msg, keyData);
+            }
+
             // The arrows drive the catalog regardless of where the focus currently is. Through
             // ProcessCmdKey rather than OnKeyDown: otherwise focus navigation handles them
             // first and the selection drives off into a neighbouring control instead of along
@@ -1951,8 +1965,12 @@ namespace AbletonManager
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        /// <summary>A to-do is being written, on Home or in the project panel.</summary>
+        bool Typing { get { return _home.Typing || _detail.Typing; } }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (Typing && !(e.Control && e.KeyCode == Keys.Q)) { base.OnKeyDown(e); return; }
             bool typing = _search.Box.Focused;
 
             // Esc no longer closes the window: too expensive a slip for the key that closes
@@ -3763,9 +3781,9 @@ namespace AbletonManager
         /// <summary>A to-do was ticked in the panel: only the To-do cells of that project's rows
         /// change, without rebuilding the list (that would also reset the panel's
         /// scroll).</summary>
-        void RefreshTodoCells(SetEntry changed)
+        void RefreshTodoCells(string dir)
         {
-            if (changed == null || !SetsDomain) return;
+            if (!SetsDomain) return;
             for (int c = 0; c < _setVisible.Count; c++)
             {
                 if (_setVisible[c].Id != "Todo") continue;
@@ -3773,7 +3791,7 @@ namespace AbletonManager
                 {
                     SetEntry s = r.Tag as SetEntry;
                     if (s != null && c < r.Cells.Length
-                        && string.Equals(s.ProjectDir, changed.ProjectDir, StringComparison.OrdinalIgnoreCase))
+                        && string.Equals(s.ProjectDir, dir, StringComparison.OrdinalIgnoreCase))
                         r.Cells[c] = _setVisible[c].Text(s);
                 }
             }

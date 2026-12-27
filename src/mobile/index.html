@@ -399,12 +399,20 @@
   }
   window.addEventListener("popstate", function () { if (openId) closeCard(); });
 
+  // A to-do is a line of the note with a box in front; nobody types that box, so the text and
+  // the to-dos are shown and edited apart.
+  var TASK = /^\s*(?:[-*] )?\[( |x|X)\]\s*(.*)$/;
+  function plainOf(note) {
+    return note.split(/\r?\n/).filter(function (l) { return !TASK.test(l); }).join("\n").trim();
+  }
+  function tasksOf(note) { return note.split(/\r?\n/).filter(function (l) { return TASK.test(l); }); }
+
   function noteHtml(p) {
     if (editingNote)
-      return '<textarea id="noteed">' + esc(p.note) + '</textarea><div class="btns"><button id="notecancel">Cancel</button><button class="pri" id="notesave">Save</button></div>';
+      return '<textarea id="noteed">' + esc(plainOf(p.note)) + '</textarea><div class="btns"><button id="notecancel">Cancel</button><button class="pri" id="notesave">Save</button></div>';
     if (!p.note) return '<div class="meta">No notes yet</div>';
     return p.note.split(/\r?\n/).map(function (line, i) {
-      var t = /^\s*\[( |x|X)\]\s?(.*)$/.exec(line);
+      var t = TASK.exec(line);
       if (t) return '<div class="todo' + (t[1] === " " ? "" : " done") + '" data-line="' + i + '"><i>' + (t[1] === " " ? "" : "✓") + '</i><span>' + esc(t[2]) + '</span></div>';
       return '<div class="note">' + (esc(line) || "&nbsp;") + '</div>';
     }).join("");
@@ -486,7 +494,13 @@
     if (x) { var rm = x.dataset.tag; save(p.id, { tags: p.tags.filter(function (s) { return s !== rm; }) }); return; }
     if (t.closest("#editnote")) { editingNote = true; drawCard(); $("noteed").focus(); return; }
     if (t.closest("#notecancel")) { editingNote = false; drawCard(); return; }
-    if (t.closest("#notesave")) { var text = $("noteed").value; editingNote = false; save(p.id, { note: text }, "Saved"); return; }
+    if (t.closest("#notesave")) { 
+      var text = $("noteed").value.trim();
+      editingNote = false;
+      if (text === plainOf(p.note)) { drawCard(); return; }
+      save(p.id, { note: (text ? [text] : []).concat(tasksOf(p.note)).join("\n") }, "Saved");
+      return;
+    }
     if (t.closest("#addtodo")) {
       var todo = prompt("To-do");
       if (todo && todo.trim()) save(p.id, { append: "[ ] " + todo.trim() });

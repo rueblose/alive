@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace AbletonManager
 {
     /// <summary>
-    /// One project's tags and note.
+    /// One project's tags, to-dos and note.
     ///
     /// Glass is off here (UseGlass): the note is multi-line, which makes it a real native
     /// TextBox, and on an acrylic window it mixes in whatever is physically behind the window
@@ -19,11 +19,13 @@ namespace AbletonManager
 
         readonly TagEditor _tags = new TagEditor();
         readonly TagSuggest _suggest = new TagSuggest();
+        readonly TodoList _todos = new TodoList();
         readonly TextBox _note = new TextBox();
         readonly GlassButton _cancel = new GlassButton();
         readonly GlassButton _save = new GlassButton();
 
         readonly string _dir;
+        readonly string _was;       // the note as it was opened
 
         public NotesDialog(SetEntry set)
         {
@@ -31,7 +33,7 @@ namespace AbletonManager
             Caption = set.Name;
             // Taller than before: the tag field and the row of suggestions under it grow
             // downwards, and the note still has to be left something to look at.
-            ClientSize = new Size(Sc(560), Sc(480));
+            ClientSize = new Size(Sc(560), Sc(590));
 
             _tags.Cue = "type a tag, then comma";
             _tags.SetTags(ProjectMeta.TagsOf(_dir));
@@ -48,6 +50,10 @@ namespace AbletonManager
             Controls.Add(_suggest);
             RefreshSuggestions();
 
+            _todos.Items.AddRange(ProjectMeta.TasksIn(ProjectMeta.NoteOf(_dir)));
+            _todos.Resized += Relayout;
+            Controls.Add(_todos);
+
             _note.Multiline = true;
             // No scrollbar: the native one cannot be painted, and a light Windows trough on a
             // dark window is the one spot the eye catches before the text itself. A long note
@@ -59,8 +65,8 @@ namespace AbletonManager
             _note.ForeColor = Theme.Text;
             _note.Font = Theme.FBody;
             _note.AcceptsReturn = true;
-            _note.Text = ProjectMeta.NoteOf(_dir);
-            _note.KeyDown += OnNoteKeyDown;
+            _was = ProjectMeta.NoteOf(_dir);
+            _note.Text = ProjectMeta.PlainOf(_was);
             Controls.Add(_note);
 
             _cancel.Text = "Cancel";
@@ -83,39 +89,11 @@ namespace AbletonManager
             // A word typed and Save pressed immediately — the tag has to be kept, not lost
             // together with the comma that was never typed.
             _tags.CommitPending();
-            Undo.Do("tags and note", delegate { ProjectMeta.Set(_dir, _tags.Tags, _note.Text); });
+            _todos.CommitPending();
+            string note = ProjectMeta.Compose(_was, _note.Text, _todos.Items);
+            Undo.Do("tags and note", delegate { ProjectMeta.Set(_dir, _tags.Tags, note); });
             DialogResult = DialogResult.OK;
             Close();
-        }
-
-        /// <summary>
-        /// Enter at the end of a to-do line starts the next to-do, as in any checklist editor;
-        /// Enter on an empty to-do ends the list. Anywhere else Enter is a plain line break.
-        /// </summary>
-        void OnNoteKeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None) return;
-            int caret = _note.SelectionStart;
-            string text = _note.Text;
-            int lineStart = caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
-            int lineEnd = text.IndexOf('\r', caret);
-            if (lineEnd < 0) lineEnd = text.Length;
-            if (caret != lineEnd || _note.SelectionLength > 0) return;   // only at the end of a line
-
-            string line = text.Substring(lineStart, lineEnd - lineStart);
-            bool done; string task;
-            if (!ProjectMeta.ParseTask(line, out done, out task)) return;
-
-            e.Handled = e.SuppressKeyPress = true;
-            if (task.Length == 0)
-            {
-                // An empty to-do and Enter: drop the box, leave an empty line.
-                _note.Select(lineStart, lineEnd - lineStart);
-                _note.SelectedText = "";
-                return;
-            }
-            string prefix = line.Substring(0, line.IndexOf('['));
-            _note.SelectedText = "\r\n" + prefix + "[ ] ";
         }
 
         /// <summary>Under the field — the tags already used somewhere and not yet picked
@@ -170,10 +148,20 @@ namespace AbletonManager
             _suggest.Height = Math.Max(1, suggestH);
             y += (suggestH > 0 ? suggestH + Sc(18) : Sc(8));
 
+            _labelTodo = new Rectangle(x, y, w, Sc(20));
+            y += Sc(28);
+            // The list grows with the to-dos, but many tags must not make it push the note onto
+            // the buttons: then it scrolls sooner.
+            int foot = pad + _save.Height + Sc(16);
+            int room = Card.Bottom - foot - y - Sc(18 + 30 + 80) - Sc(6) - Sc(Theme.ControlH);
+            _todos.MaxRows = Math.Max(1, Math.Min(4, room / _todos.RowH));
+            _todos.SetBounds(x, y, w, _todos.WantedHeight);
+            y += _todos.Height + Sc(18);
+
             _labelNote = new Rectangle(x, y, w, Sc(20));
             y += Sc(30);
 
-            int bottom = Card.Bottom - pad - _save.Height - Sc(16);
+            int bottom = Card.Bottom - foot;
             _noteBox = new Rectangle(x, y, w, Math.Max(Sc(80), bottom - y));
             // The TextBox itself sits slightly inside the drawn frame — otherwise the text
             // clings to the edge.
@@ -186,7 +174,7 @@ namespace AbletonManager
             Invalidate();
         }
 
-        Rectangle _labelTags, _labelNote, _noteBox;
+        Rectangle _labelTags, _labelTodo, _labelNote, _noteBox;
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -199,9 +187,8 @@ namespace AbletonManager
                             Chrome.Left | TextFormatFlags.NoClipping);
             Chrome.DrawText(g, "Notes", Theme.FLabel, _labelNote, Theme.TextDim,
                             Chrome.Left | TextFormatFlags.NoClipping);
-            // To-dos are plain lines of the note — say how to make one right where it is typed.
-            Chrome.DrawText(g, "start a line with [ ] for a to-do", Theme.FBadge, _labelNote, Theme.TextDim,
-                            Chrome.Right | TextFormatFlags.NoClipping);
+            Chrome.DrawText(g, "To do", Theme.FLabel, _labelTodo, Theme.TextDim,
+                            Chrome.Left | TextFormatFlags.NoClipping);
 
             // A backing plate under the native field: the TextBox only draws text on its own
             // background, it cannot round itself off.

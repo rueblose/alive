@@ -49,6 +49,11 @@ namespace AbletonManager
         public event Action<SetEntry> PreviewRequested;
         public event Action<SetEntry> PickRequested;    // to the project's tile
 
+        public event Action<SetEntry> AddRequested;             // the "Add a to-do" row
+        public event Action<SetEntry, int, string> EditRequested;
+        public event Action Ticked;
+        public event Action TargetRequested;                    // which project the new one is for
+
         // ---------------------------------------------------------------- the data
 
         sealed class Row
@@ -93,19 +98,14 @@ namespace AbletonManager
         static void OpenTasks(SetEntry s, List<Row> into)
         {
             string note = ProjectMeta.NoteOf(s.ProjectDir);
-            if (string.IsNullOrEmpty(note)) return;
-            string[] lines = ProjectMeta.NoteLines(note);
-            for (int i = 0; i < lines.Length; i++)
-            {
-                bool done; string text;
-                if (!ProjectMeta.ParseTask(lines[i], out done, out text) || done || text.Length == 0) continue;
-                into.Add(new Row { Set = s, Line = i, Text = text });
-            }
+            if (note.Length == 0) return;
+            foreach (Todo t in ProjectMeta.TasksIn(note))
+                if (!t.Done) into.Add(new Row { Set = s, Line = t.Line, Text = t.Text });
         }
 
         // ---------------------------------------------------------------- layout
 
-        enum Part { None, Tab, Task, Project, Listen, Open, Art, Render, More }
+        enum Part { None, Tab, Tick, Task, Add, AddTo, Project, Listen, Open, Art, Render, More }
 
         /// <summary>A place that answers the mouse.</summary>
         sealed class Zone
@@ -118,8 +118,13 @@ namespace AbletonManager
         readonly List<Zone> _zones = new List<Zone>();
         readonly List<Row> _rows = new List<Row>();
         readonly List<int> _tabX = new List<int>();
-        Rectangle _side, _art, _name, _info, _open, _listen, _note, _more;
+        Rectangle _side, _art, _name, _info, _open, _listen, _note, _more, _add, _addTo;
         SetEntry _last;
+
+        /// <summary>The project a new to-do goes to: on the To do tab one can pick it, until
+        /// then it is the one worked on last.</summary>
+        SetEntry _target;
+        string _targetDir = "";
         int _openCount, _left;
         bool _expanded;
         string _noteText = "";
@@ -145,14 +150,19 @@ namespace AbletonManager
             _rows.Clear();
             _tabX.Clear();
             _hotZone = -1;
-            _side = _art = _name = _info = _open = _listen = _note = _more = Rectangle.Empty;
-            _last = null;
+            _side = _art = _name = _info = _open = _listen = _note = _more = _add = _addTo = Rectangle.Empty;
+            _last = _target = null;
             _left = 0;
 
             List<SetEntry> projects = new List<SetEntry>();
             foreach (SetEntry s in ProjectsByDate())
                 if (PutAway == null || !PutAway(s)) projects.Add(s);
             if (projects.Count == 0 || width < Sc(250)) return bottom;
+
+            _target = projects[0];
+            if (_tab == TabTodo)
+                foreach (SetEntry s in projects)
+                    if (string.Equals(s.ProjectDir, _targetDir, StringComparison.OrdinalIgnoreCase)) { _target = s; break; }
 
             List<Row> tasks = new List<Row>();
             foreach (SetEntry s in projects) OpenTasks(s, tasks);
@@ -213,30 +223,30 @@ namespace AbletonManager
             OpenTasks(s, tasks);
             if (tasks.Count > 0)
             {
-                int room = Math.Max(1, (end - y) / step);
+                int room = Math.Max(2, (end - y) / step - 1);        // one row is for adding
                 int n = tasks.Count <= room ? tasks.Count : room - 1;
                 _left = tasks.Count - n;
                 for (int i = 0; i < n; i++, y += step)
                 {
                     tasks[i].Bounds = new Rectangle(x, y, right - x, step);
                     _rows.Add(tasks[i]);
-                    Add(Part.Task, i, tasks[i].Bounds);
+                    AddTask(i, tasks[i].Bounds);
                 }
-                if (_left > 0) { _more = new Rectangle(x, y, right - x, step); Add(Part.More, 0, _more); }
+                if (_left > 0) { _more = new Rectangle(x, y, right - x, step); Add(Part.More, 0, _more); y += step; }
             }
             else
             {
                 // No to-dos: the note itself says where the work stopped.
-                List<string> plain = new List<string>();
-                foreach (string line in ProjectMeta.NoteLines(ProjectMeta.NoteOf(s.ProjectDir)))
+                _noteText = ProjectMeta.PlainOf(ProjectMeta.NoteOf(s.ProjectDir));
+                int lines = (end - step - y) / Math.Max(1, infoH);
+                if (_noteText.Length > 0 && lines > 0)
                 {
-                    bool done; string text;
-                    if (line.Trim().Length > 0 && !ProjectMeta.ParseTask(line, out done, out text)) plain.Add(line.Trim());
+                    _note = new Rectangle(tx, y, right - tx, lines * infoH);
+                    y = _note.Bottom + Sc(2);
                 }
-                _noteText = string.Join("\r\n", plain.ToArray());
-                int lines = (end - y) / Math.Max(1, infoH);
-                if (_noteText.Length > 0 && lines > 0) _note = new Rectangle(tx, y, right - tx, lines * infoH);
             }
+            _add = new Rectangle(x, y, right - x, step);
+            Add(Part.Add, 0, _add);
 
             Add(Part.Open, 0, _open);
             if (!_listen.IsEmpty) Add(Part.Listen, 0, _listen);
@@ -247,16 +257,24 @@ namespace AbletonManager
         void LayoutTodo(List<Row> tasks)
         {
             int pad = Sc(10), step = Sc(TaskH);
-            int room = Math.Max(2, (_side.Height - pad * 2) / step);
+            int room = Math.Max(2, (_side.Height - pad * 2) / step - 1);     // the first row is for adding
             bool all = _expanded || tasks.Count <= room;
             int n = all ? tasks.Count : room - 1;
             _left = tasks.Count - n;
             bool more = tasks.Count > room;      // "Show less" as well once it is unfolded
 
-            int used = pad * 2 + (n + (more ? 1 : 0)) * step;
+            int used = pad * 2 + (1 + n + (more ? 1 : 0)) * step;
             if (used > _side.Height) _side.Height = used;
 
             int y = _side.Y + pad;
+            _add = new Rectangle(_side.X + Sc(14), y, _side.Width - Sc(28), step);
+            int tw = Math.Min(_add.Width * 2 / 5, TextRenderer.MeasureText(_target.Name, Theme.FLabel).Width + Sc(18));
+            _addTo = new Rectangle(_add.Right - tw, y, tw, step);
+            _add.Width -= tw + Sc(8);
+            Add(Part.AddTo, 0, _addTo);
+            Add(Part.Add, 0, _add);
+            y += step;
+
             for (int i = 0; i < n; i++, y += step)
             {
                 Row r = tasks[i];
@@ -264,13 +282,22 @@ namespace AbletonManager
                 _rows.Add(r);
                 Rectangle p = ProjectOf(r);
                 Add(Part.Project, i, p);
-                Add(Part.Task, i, new Rectangle(r.Bounds.X, y, p.X - r.Bounds.X, step));
+                AddTask(i, new Rectangle(r.Bounds.X, y, p.X - r.Bounds.X - Sc(8), step));
             }
             if (more)
             {
                 _more = new Rectangle(_side.X + Sc(14), y, _side.Width - Sc(28), step);
                 Add(Part.More, 0, _more);
             }
+        }
+
+        /// <summary>A to-do is two places: the box ticks it, the words are there to be
+        /// changed.</summary>
+        void AddTask(int i, Rectangle r)
+        {
+            int box = Sc(24);
+            Add(Part.Tick, i, new Rectangle(r.X - Sc(6), r.Y, box, r.Height));
+            Add(Part.Task, i, new Rectangle(r.X + box - Sc(6), r.Y, r.Width - box + Sc(6), r.Height));
         }
 
         /// <summary>The project's name at the right end of a to-do, as wide as the name but no
@@ -362,7 +389,8 @@ namespace AbletonManager
             Chrome.DrawText(g, info, Theme.FLabel, Shift(_info, dy), Theme.TextDim, Chrome.CellLeft);
 
             for (int i = 0; i < _rows.Count; i++)
-                PaintTask(g, _rows[i], Shift(_rows[i].Bounds, dy), IsHot(Part.Task, i));
+                PaintTask(g, _rows[i], Shift(_rows[i].Bounds, dy), IsHot(Part.Tick, i));
+            PaintAdd(g, dy);
             if (!_more.IsEmpty) PaintMore(g, _left + " more", dy);
             if (!_note.IsEmpty)
                 Chrome.DrawText(g, _noteText, Theme.FLabel, Shift(_note, dy), Theme.TextDim,
@@ -411,9 +439,14 @@ namespace AbletonManager
         void PaintTodo(Graphics g, Control owner, int dy)
         {
             Theme.PaintGlassSurface(owner, g, Shift(_side, dy), Sc(10), Theme.GlassSurfaceAlpha);
+            PaintAdd(g, dy);
+            Rectangle to = Shift(_addTo, dy);
+            Color toInk = IsHot(Part.AddTo, 0) ? Theme.Text : Theme.TextDim;
+            Chrome.DrawText(g, _target.Name, Theme.FLabel, new Rectangle(to.X, to.Y, to.Width - Sc(14), to.Height), toInk, Chrome.CellRight);
+            Icons.Draw(g, Glyph.ChevronDown, new RectangleF(to.Right - Sc(13), to.Y + (to.Height - Sc(10)) / 2f, Sc(10), Sc(10)), toInk, 1.3f);
             if (_rows.Count == 0)
             {
-                PaintEmpty(g, dy, "Nothing left to do", "Start a line of a project's note with [ ] and it shows up here");
+                PaintEmpty(g, dy, "Nothing left to do", "");
                 return;
             }
 
@@ -422,11 +455,21 @@ namespace AbletonManager
                 Row r = _rows[i];
                 Rectangle p = ProjectOf(r);
                 Rectangle t = new Rectangle(r.Bounds.X, r.Bounds.Y, p.X - r.Bounds.X - Sc(8), r.Bounds.Height);
-                PaintTask(g, r, Shift(t, dy), IsHot(Part.Task, i));
+                PaintTask(g, r, Shift(t, dy), IsHot(Part.Tick, i));
                 Chrome.DrawText(g, r.Set.Name, Theme.FLabel, Shift(p, dy),
                                 IsHot(Part.Project, i) ? Theme.Text : Theme.TextDim, Chrome.CellRight);
             }
             if (!_more.IsEmpty) PaintMore(g, _left > 0 ? _left + " more" : "Show less", dy);
+        }
+
+        void PaintAdd(Graphics g, int dy)
+        {
+            Rectangle r = Shift(_add, dy);
+            Color ink = IsHot(Part.Add, 0) ? Theme.Text : Theme.TextDim;
+            int box = Sc(14);
+            Icons.Draw(g, Glyph.Plus, new RectangleF(r.X, r.Y + (r.Height - box) / 2f, box, box), ink, 1.4f);
+            Chrome.DrawText(g, "Add a to-do", Theme.FLabel,
+                            new Rectangle(r.X + box + Sc(6), r.Y, r.Width - box - Sc(6), r.Height), ink, Chrome.CellLeft);
         }
 
         void PaintMore(Graphics g, string text, int dy)
@@ -629,7 +672,8 @@ namespace AbletonManager
 
         SetEntry SetOf(Zone z)
         {
-            if (z.Part == Part.Tab || z.Part == Part.More) return null;
+            if (z.Part == Part.Tab || z.Part == Part.More || z.Part == Part.AddTo) return null;
+            if (z.Part == Part.Add) return _target;
             if (_tab == TabContinue) return _last;
             return z.Index >= 0 && z.Index < _rows.Count ? _rows[z.Index].Set : null;
         }
@@ -639,6 +683,71 @@ namespace AbletonManager
         {
             int i = ZoneAt(p);
             return i < 0 ? null : SetOf(_zones[i]);
+        }
+
+        /// <summary>The to-do under the cursor, for its menu.</summary>
+        public bool TaskAt(Point p, out SetEntry set, out int line, out string text)
+        {
+            set = null; line = -1; text = "";
+            int i = ZoneAt(p);
+            if (i < 0 || _zones[i].Part != Part.Task && _zones[i].Part != Part.Tick) return false;
+            Row r = _rows[_zones[i].Index];
+            set = r.Set; line = r.Line; text = r.Text;
+            return true;
+        }
+
+        /// <summary>Is the point on the choice of the project for a new to-do?</summary>
+        public bool OnTarget(Point p)
+        {
+            int i = ZoneAt(p);
+            return i >= 0 && _zones[i].Part == Part.AddTo;
+        }
+
+        /// <summary>The projects a new to-do can go to, the latest first.</summary>
+        public List<SetEntry> Targets(int max)
+        {
+            List<SetEntry> list = new List<SetEntry>();
+            foreach (SetEntry s in ProjectsByDate())
+                if (list.Count < max && (PutAway == null || !PutAway(s))) list.Add(s);
+            return list;
+        }
+
+        public void SetTarget(SetEntry s) { _targetDir = s.ProjectDir; Relayout(); }
+
+        /// <summary>Where the field for writing a to-do goes: over the row being changed, or on
+        /// the one for adding. Empty if that place is not on screen.</summary>
+        public Rectangle PlaceOf(TodoField f)
+        {
+            if (!Open || _side.IsEmpty) return Rectangle.Empty;
+            Rectangle r = Rectangle.Empty;
+            if (f.Adding)
+            {
+                if (_target != null && string.Equals(f.Dir, _target.ProjectDir, StringComparison.OrdinalIgnoreCase)) r = _add;
+            }
+            else
+                for (int i = 0; i < _zones.Count; i++)
+                {
+                    Zone z = _zones[i];
+                    if (z.Part != Part.Task || _rows[z.Index].Line != f.Line
+                        || !string.Equals(_rows[z.Index].Set.ProjectDir, f.Dir, StringComparison.OrdinalIgnoreCase)) continue;
+                    r = z.Bounds;
+                    break;
+                }
+            if (r.IsEmpty) return r;
+            int h = Math.Min(r.Height, Sc(28));
+            return new Rectangle(r.X, r.Y + (r.Height - h) / 2, r.Width, h);
+        }
+
+        /// <summary>A to-do was written: the lists anew, and the new one in sight even if it
+        /// belongs below the fold.</summary>
+        public void TaskWritten(string dir)
+        {
+            Relayout();
+            if (_tab != TabTodo || _left <= 0) return;
+            int all = 0, shown = 0;
+            foreach (Todo t in ProjectMeta.TasksIn(ProjectMeta.NoteOf(dir))) if (!t.Done) all++;
+            foreach (Row r in _rows) if (string.Equals(r.Set.ProjectDir, dir, StringComparison.OrdinalIgnoreCase)) shown++;
+            if (shown < all) { _expanded = true; Relayout(); }
         }
 
         Zone _pressed;
@@ -666,8 +775,17 @@ namespace AbletonManager
                     _expanded = !_expanded;
                     Relayout();
                     break;
-                case Part.Task:
+                case Part.Tick:
                     Tick(_rows[z.Index]);
+                    break;
+                case Part.Task:
+                    if (EditRequested != null) EditRequested(s, _rows[z.Index].Line, _rows[z.Index].Text);
+                    break;
+                case Part.Add:
+                    if (AddRequested != null) AddRequested(s);
+                    break;
+                case Part.AddTo:
+                    if (TargetRequested != null) TargetRequested();
                     break;
                 case Part.Project:
                     if (PickRequested != null) PickRequested(s);
@@ -720,6 +838,7 @@ namespace AbletonManager
             r.Done = !done;
             _openCount += done ? 1 : -1;
             if (Repaint != null) Repaint();
+            if (Ticked != null) Ticked();
         }
 
         /// <summary>A hint for what is under the cursor; false if there is nothing to
@@ -745,7 +864,7 @@ namespace AbletonManager
             {
                 // Only what did not fit: a to-do read in full needs no second copy of itself.
                 Row r = _rows[z.Index];
-                if (TextRenderer.MeasureText(r.Text, Theme.FLabel).Width > z.Bounds.Width - Sc(28)) text = r.Text;
+                if (TextRenderer.MeasureText(r.Text, Theme.FLabel).Width > z.Bounds.Width) text = r.Text;
             }
             return text.Length > 0;
         }
