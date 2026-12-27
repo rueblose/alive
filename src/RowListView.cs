@@ -2362,7 +2362,7 @@ namespace AbletonManager
             int lines = (total <= cell.Width || chipW[0] > cell.Width) ? 1 : 2;
             int top = cell.Y + (cell.Height - (lines * h + (lines - 1) * vgap)) / 2;
 
-            Color fill = Color.FromArgb(hot ? 0x3D : 0x22, 0xFF, 0xFF, 0xFF);
+            Color fill = Theme.Ink(hot ? 0x3D : 0x22);
             Color chipInk = hot ? Theme.Text : textColor;
             int textTop = Chrome.PillTop(g, f, h);
 

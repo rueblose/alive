@@ -343,8 +343,15 @@ namespace AbletonManager
         /// </summary>
         public static void PinsShown() { _shownPins = PinsText(); }
 
+        static Control _ui;
+        static MethodInvoker _refresh;
+
+        /// <summary>Called again by a window that took another's place: from then on it is the
+        /// one told.</summary>
         public static void Start(Control ui, MethodInvoker refresh)
         {
+            _ui = ui;
+            _refresh = refresh;
             if (_watch != null) return;
             try
             {
@@ -359,8 +366,9 @@ namespace AbletonManager
                 {
                     try
                     {
-                        if (ui.IsDisposed || !ui.IsHandleCreated) return;
-                        ui.BeginInvoke((MethodInvoker)delegate
+                        Control now = _ui;
+                        if (now.IsDisposed || !now.IsHandleCreated) return;
+                        now.BeginInvoke((MethodInvoker)delegate
                         {
                             bool notes = _notes;
                             _notes = false;
@@ -369,7 +377,7 @@ namespace AbletonManager
                             _shownPins = pins;
                             ProjectMeta.Reload();
                             HomeStore.Reload();
-                            refresh();
+                            _refresh();
                         });
                     }
                     catch { }

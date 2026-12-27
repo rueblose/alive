@@ -151,7 +151,7 @@ namespace AbletonManager
                 if (t.IsGroup && t.Clips.Count == 0)
                 {
                     if (t.Color >= 0)
-                        using (SolidBrush b = new SolidBrush(Color.FromArgb(0x66, LiveColors.Get(t.Color))))
+                        using (SolidBrush b = new SolidBrush(Color.FromArgb(0x66, LiveColors.Shown(t.Color))))
                             g.FillRectangle(b, plot.X, y + laneH / 2, Math.Max(2, Px(o, 3)), Math.Max(1, laneH / 6 + 1));
                     continue;
                 }
@@ -163,11 +163,11 @@ namespace AbletonManager
                     if (cx1 < plot.X || cx0 > plot.Right) continue;
                     RectangleF rect = new RectangleF(cx0, y, Math.Max(1f, cx1 - cx0), laneH);
 
-                    Color col = LiveColors.Get(c.Color >= 0 ? c.Color : t.Color);
+                    Color col = LiveColors.Shown(c.Color >= 0 ? c.Color : t.Color);
                     if (c.Disabled) col = Desaturate(col);
 
                     bool hasNotes = c.IsMidi && c.Notes != null && c.Notes.Count > 0;
-                    int bodyAlpha = c.Disabled ? 0x50 : hasNotes ? 0x59 : 0xEE;
+                    int bodyAlpha = c.Disabled ? 0x50 : hasNotes ? (Theme.Dark ? 0x59 : 0x70) : 0xEE;
                     using (SolidBrush b = new SolidBrush(Color.FromArgb(bodyAlpha, col)))
                         g.FillRectangle(b, rect);
 
@@ -291,7 +291,7 @@ namespace AbletonManager
             // The beats are counted from the line's number rather than added up: a 7/8 bar is
             // 3.5 beats, and a sum drifts.
             double step = GridStep(o, pxPerBeat, bar);
-            using (Pen p = new Pen(Color.FromArgb(0x12, 0xFF, 0xFF, 0xFF)))
+            using (Pen p = new Pen(Theme.Ink(0x12)))
                 for (int k = Math.Max(1, FirstStep(plot, x0, step, pxPerBeat)); k * step < end; k++)
                 {
                     float x = (float)(x0 + k * step * pxPerBeat);

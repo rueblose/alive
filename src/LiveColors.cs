@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 
 namespace AbletonManager
@@ -42,6 +43,19 @@ namespace AbletonManager
         /// <summary>Grey for when no colour was written (older sets) or the index is not
         /// ours.</summary>
         public static readonly Color Fallback = Color.FromArgb(0xFF, 0x8E, 0x8E, 0x93);
+
+        /// <summary>
+        /// The colour as it is drawn. On the light theme the palest of Live's colours would be
+        /// lost on the background, so those are taken a little darker.
+        /// </summary>
+        public static Color Shown(int index)
+        {
+            Color c = Get(index);
+            if (Theme.Dark) return c;
+            float light = (c.R * 0.3f + c.G * 0.59f + c.B * 0.11f) / 255f;
+            float k = 1f - Math.Max(0f, light - 0.6f) * 0.55f;
+            return Color.FromArgb(c.A, (int)(c.R * k), (int)(c.G * k), (int)(c.B * k));
+        }
 
         public static Color Get(int index)
         {

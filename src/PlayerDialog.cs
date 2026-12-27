@@ -28,7 +28,7 @@ namespace AbletonManager
         readonly GlassButton _pin = new GlassButton();
         readonly GlassButton _reveal = new GlassButton();
 
-        readonly AudioPlayer _audio = new AudioPlayer();
+        AudioPlayer _audio = new AudioPlayer();
         readonly System.Windows.Forms.Timer _audioTick = new System.Windows.Forms.Timer();
         readonly FrameAnim _fade;
 
@@ -71,6 +71,7 @@ namespace AbletonManager
         // back in the same place sounding the same, while a restart of the whole application
         // zeroes that state by itself.
         static Point? _lastLocation;
+        bool _placed;       // shown at least once: before that the window stands nowhere yet
         static float _lastVolume = 0.5f;
 
         /// <summary>The set currently open in the player — for the main window to highlight its
@@ -239,6 +240,39 @@ namespace AbletonManager
 
             if (SetChanged != null) SetChanged(_set);
             Invalidate(true);
+        }
+
+        /// <summary>Go on from where another player window stands, with its sound: the main
+        /// window has been made anew, and this one with it — see MainForm.TakePlayer.</summary>
+        public void TakeOver(PlayerDialog old)
+        {
+            AudioPlayer sounding = old._audio;
+            old._audio = _audio;
+            _audio = sounding;
+
+            _set = old._set;
+            Caption = old.Caption;
+            _projectDir = old._projectDir;
+            _files = old._files;
+            _note = old._note;
+            _playlist.AddRange(old._playlist);
+            _playlistIndex = old._playlistIndex;
+            _current = old._current;
+            _openReported = old._openReported;
+            _atEnd = old._atEnd;
+            _vol.Value = old._vol.Value;
+            if (old._placed) _lastLocation = old.Location;
+
+            FillList();
+            RenderFile f = CurrentFile;
+            if (f != null)
+            {
+                _list.SelectRow(delegate (RowData r) { return ReferenceEquals(r.Tag, f); });
+                _list.PlayingTag = f;
+                _wave.Hint = "reading…";
+                RequestPeaks(f.Path);
+            }
+            UpdatePlayIcon();
         }
 
         int FindPlaylistIndex(SetEntry s)
@@ -657,6 +691,7 @@ namespace AbletonManager
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            _placed = true;
             Rectangle wa = (Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position))
                            .WorkingArea;
 
@@ -688,7 +723,7 @@ namespace AbletonManager
         /// </summary>
         void Dismiss()
         {
-            _lastLocation = Location;
+            if (_placed) _lastLocation = Location;
             _lastVolume = _vol.Value;
 
             ActivateFallback();
@@ -835,7 +870,7 @@ namespace AbletonManager
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            _lastLocation = Location;
+            if (_placed) _lastLocation = Location;
             _lastVolume = _vol.Value;
             _audioTick.Stop();
             _audioTick.Dispose();
@@ -939,7 +974,7 @@ namespace AbletonManager
                 int barH = (int)Math.Round(6 * k);
                 Rectangle track = new Rectangle(inner.X, inner.Y + (inner.Height - barH) / 2,
                                                 inner.Width, barH);
-                Theme.FillRound(g, track, barH / 2f, Theme.Surface);
+                Theme.FillRound(g, track, barH / 2f, Theme.Groove);
                 if (playhead)
                 {
                     Rectangle done = new Rectangle(track.X, track.Y, Math.Max(0, playedX - track.X), barH);
@@ -955,7 +990,7 @@ namespace AbletonManager
             if (!playhead) return;
             // The playhead has rounded ends — otherwise a 1.5px line breaks off square and
             // reads on the waveform as a stray bar.
-            using (Pen head = new Pen(Color.White, 1.5f))
+            using (Pen head = new Pen(Theme.Bright, 1.5f))
             {
                 head.StartCap = LineCap.Round;
                 head.EndCap = LineCap.Round;
@@ -1024,7 +1059,7 @@ namespace AbletonManager
             Graphics g = e.Graphics;
             Chrome.PaintBase(this, g, Surface);
             Theme.Smooth(g);
-            PaintSlider(g, ClientRectangle, _value, Hot || _drag, Theme.Surface, Theme.Dpi);
+            PaintSlider(g, ClientRectangle, _value, Hot || _drag, Theme.Groove, Theme.Dpi);
         }
 
         /// <summary>
@@ -1037,7 +1072,7 @@ namespace AbletonManager
             float iconW = S(17, dpi);
             float iconH = S(13, dpi);
             RectangleF iconRect = new RectangleF(r.X + S(3, dpi), r.Y + (r.Height - iconH) / 2f, iconW, iconH);
-            Color iconColor = hot ? Color.White : Theme.Light;
+            Color iconColor = hot ? Theme.Bright : Theme.Light;
             Glyph volGlyph = value <= 0.001f ? Glyph.Volume0
                            : value <= 0.5f ? Glyph.VolumeLow
                            : Glyph.VolumeHigh;
@@ -1051,7 +1086,7 @@ namespace AbletonManager
 
             float knob = S(11, dpi);
             Theme.FillRound(g, new RectangleF(t.X + done - knob / 2f, r.Y + r.Height / 2f - knob / 2f, knob, knob),
-                            knob / 2f, hot ? Color.White : Theme.Light);
+                            knob / 2f, hot ? Theme.Bright : Theme.Light);
         }
     }
 }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace AbletonManager
@@ -143,7 +144,7 @@ namespace AbletonManager
         // buffer of the same colour and transferred here whole (see OnPaint). Otherwise the
         // text cannot be clipped — TextRenderer, which the entire interface is drawn with, does
         // not honour Graphics.Clip, and the lines spilled past the bottom edge of the card.
-        static readonly Color CardFill = Color.FromArgb(0xFF, 0x17, 0x17, 0x1A);
+        static Color CardFill { get { return Theme.Dark ? Color.FromArgb(0xFF, 0x17, 0x17, 0x1A) : Theme.Surface; } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -153,16 +154,16 @@ namespace AbletonManager
             // meantime, the snapshot keeps its old size — we draw it as is from the top-left
             // corner and simply fill the remainder: the help is dimmed anyway and the seam does
             // not read.
-            g.Clear(Color.FromArgb(0xFF, 0x0B, 0x0B, 0x0D));
+            g.Clear(Theme.Dark ? Color.FromArgb(0xFF, 0x0B, 0x0B, 0x0D) : Theme.Bg);
             if (_shot != null) g.DrawImageUnscaled(_shot, 0, 0);
-            using (SolidBrush dim = new SolidBrush(Color.FromArgb(0xBE, 0x07, 0x07, 0x09)))
+            using (SolidBrush dim = new SolidBrush(Color.FromArgb(Theme.Dark ? 0xBE : 0x5A, 0x07, 0x07, 0x09)))
                 g.FillRectangle(dim, ClientRectangle);
 
             Theme.Smooth(g);
             LayoutCard();
 
             Theme.FillRound(g, _card, Sc(Theme.CardR), CardFill);
-            using (Pen edge = new Pen(Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)))
+            using (Pen edge = new Pen(Theme.Ink(0x26)))
             using (System.Drawing.Drawing2D.GraphicsPath p = Theme.Round(_card, Sc(Theme.CardR)))
                 g.DrawPath(edge, p);
 
@@ -203,9 +204,9 @@ namespace AbletonManager
 
             _closeRect = new Rectangle(capX - Sc(4), top - Sc(2), (_card.Right - pad) - (capX - Sc(4)), titleH + Sc(4));
 
-            Color escBg = _closeHot ? Color.FromArgb(0x35, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF);
-            Color escFg = _closeHot ? Color.White : Theme.TextDim;
-            Color iconFg = _closeHot ? Color.White : Theme.TextDim;
+            Color escBg = _closeHot ? Theme.Ink(0x35) : Theme.Ink(0x1C);
+            Color escFg = _closeHot ? Theme.Bright : Theme.TextDim;
+            Color iconFg = _closeHot ? Theme.Bright : Theme.TextDim;
 
             Theme.FillRound(g, escCap, Sc(5), escBg);
             Chrome.DrawText(g, "Esc", Theme.FBadge, escCap, escFg, Chrome.Center | TextFormatFlags.NoClipping);
@@ -221,36 +222,31 @@ namespace AbletonManager
         }
 
         /// <summary>
-        /// Three columns into a buffer and one picture into place — that way a line that does
-        /// not fit the visible part is clipped exactly at the edge instead of spilling past the
-        /// card.
+        /// The columns, clipped exactly at the edge of the visible part. They used to go through
+        /// a bitmap of their own, but GDI smooths letters over a bitmap against black: on the
+        /// light theme every one of them came out doubled.
         /// </summary>
         void PaintColumns(Graphics g, int x, int listTop, int innerW)
         {
             int gap = Sc(GapPx);
             int colW = ColumnW(innerW);
 
-            using (Bitmap buf = new Bitmap(innerW, _viewH))
+            GraphicsState was = g.Save();
+            g.SetClip(new Rectangle(x, listTop, innerW, _viewH), CombineMode.Intersect);
+            Theme.Smooth(g);
+
+            _contentH = 0;
+            for (int i = 0; i < _columns.Length; i++)
             {
-                using (Graphics bg = Graphics.FromImage(buf))
-                {
-                    bg.Clear(CardFill);
-                    Theme.Smooth(bg);
-
-                    _contentH = 0;
-                    for (int i = 0; i < _columns.Length; i++)
-                    {
-                        int h = Flow(bg, _columns[i], i * (colW + gap), -_scroll, colW, true);
-                        if (h > _contentH) _contentH = h;
-                    }
-
-                    // A line cut by the edge is faded with a gradient — that way it reads as
-                    // text continuing rather than as text somebody bit off.
-                    if (_contentH - _scroll > _viewH) Fade(bg, innerW, _viewH - Sc(34), false);
-                    if (_scroll > 0) Fade(bg, innerW, 0, true);
-                }
-                g.DrawImageUnscaled(buf, x, listTop);
+                int h = Flow(g, _columns[i], x + i * (colW + gap), listTop - _scroll, colW, true);
+                if (h > _contentH) _contentH = h;
             }
+
+            // A line cut by the edge is faded with a gradient — that way it reads as text
+            // continuing rather than as text somebody bit off.
+            if (_contentH - _scroll > _viewH) Fade(g, x, innerW, listTop + _viewH - Sc(34), false);
+            if (_scroll > 0) Fade(g, x, innerW, listTop, true);
+            g.Restore(was);
 
             // Scrolled past the end (the window was resized, there is less text) — pull it
             // back.
@@ -258,9 +254,9 @@ namespace AbletonManager
             if (_scroll > max) { _scroll = max; Invalidate(); }
         }
 
-        void Fade(Graphics g, int w, int y, bool downwards)
+        void Fade(Graphics g, int x, int w, int y, bool downwards)
         {
-            Rectangle r = new Rectangle(0, y, w, Sc(34));
+            Rectangle r = new Rectangle(x, y, w, Sc(34));
             using (System.Drawing.Drawing2D.LinearGradientBrush lb =
                        new System.Drawing.Drawing2D.LinearGradientBrush(
                            r, downwards ? CardFill : Color.FromArgb(0, CardFill),
@@ -275,7 +271,7 @@ namespace AbletonManager
             int max = Math.Max(1, _contentH - _viewH);
             int y = listTop + (int)((track - h) * (_scroll / (float)max));
             Theme.FillRound(g, new Rectangle(_card.Right - Sc(14), y, Sc(4), h), Sc(2),
-                            Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+                            Theme.Ink(0x40));
         }
 
         /// <summary>
@@ -314,6 +310,9 @@ namespace AbletonManager
             return h;
         }
 
+        // GDI does not see a clip set on Graphics unless it is told to.
+        const TextFormatFlags Clip = TextFormatFlags.PreserveGraphicsClipping;
+
         /// <summary>
         /// Lays a column out from top to bottom and returns its height. It measures and draws
         /// with the same code (draw=false counts only), or the scroll height and the picture
@@ -340,8 +339,8 @@ namespace AbletonManager
                             if (draw)
                             {
                                 Chrome.DrawText(g, it.Key, Theme.FTitle,
-                                                new Rectangle(x, y, w, hh), Theme.Text, Line1);
-                                using (Pen p = new Pen(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF)))
+                                                new Rectangle(x, y, w, hh), Theme.Text, Line1 | Clip);
+                                using (Pen p = new Pen(Theme.Ink(0x1A)))
                                     g.DrawLine(p, x, y + hh + Sc(5), x + w, y + hh + Sc(5));
                             }
                             y += hh + Sc(18);
@@ -353,7 +352,7 @@ namespace AbletonManager
                             int h = Wrap(g, it.Text, Theme.FLabel, w);
                             if (draw)
                                 TextRenderer.DrawText(g, it.Text, Theme.FLabel,
-                                                      new Rectangle(x, y, w, h), Theme.TextDim, Chrome.Wrap);
+                                                      new Rectangle(x, y, w, h), Theme.TextDim, Chrome.Wrap | Clip);
                             y += h + Sc(14);
                             break;
                         }
@@ -370,10 +369,10 @@ namespace AbletonManager
                                 {
                                     Chrome.DrawText(g, it.Key, Theme.FLabel,
                                                     new Rectangle(x, y, keyW, LineH(Theme.FLabel)),
-                                                    Theme.Text, Line1);
+                                                    Theme.Text, Line1 | Clip);
                                 }
                                 TextRenderer.DrawText(g, it.Text, Theme.FLabel,
-                                                      new Rectangle(textX, y, textW, h), Theme.TextDim, Chrome.Wrap);
+                                                      new Rectangle(textX, y, textW, h), Theme.TextDim, Chrome.Wrap | Clip);
                             }
                             y += Math.Max(h, Sc(20)) + Sc(9);
                             break;
@@ -399,14 +398,14 @@ namespace AbletonManager
                 if (token == "/" || token == "+" || token == "..")
                 {
                     Chrome.DrawText(g, token, Theme.FBadge, new Rectangle(x, top, ts.Width, capH),
-                                    Theme.TextDim, Chrome.Center | TextFormatFlags.NoClipping);
+                                    Theme.TextDim, Chrome.Center | TextFormatFlags.NoClipping | Clip);
                     x += ts.Width + Sc(5);
                     continue;
                 }
                 Rectangle cap = new Rectangle(x, top, ts.Width + Sc(14), capH);
-                Theme.FillRound(g, cap, Sc(5), Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+                Theme.FillRound(g, cap, Sc(5), Theme.Ink(0x1C));
                 Chrome.DrawText(g, token, Theme.FBadge, cap, Theme.Text,
-                                Chrome.Center | TextFormatFlags.NoClipping);
+                                Chrome.Center | TextFormatFlags.NoClipping | Clip);
                 x += cap.Width + Sc(5);
             }
         }

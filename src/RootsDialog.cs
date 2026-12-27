@@ -583,7 +583,7 @@ namespace AbletonManager
             {
                 Theme.Smooth(g);
                 bool active = _isDragOver || _dropZoneHot;
-                Color border = _isDragOver ? Theme.Light : (active ? Color.FromArgb(140, 255, 255, 255) : Theme.Hairline);
+                Color border = _isDragOver ? Theme.Light : (active ? Theme.Ink(140) : Theme.Hairline);
                 Color textCol = Theme.TextDim;
 
                 using (GraphicsPath path = Theme.Round(_rDropZone, Sc(10)))

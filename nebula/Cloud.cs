@@ -346,7 +346,7 @@ namespace AbletonManager.Nebula
         // Colour switched off is not "no data" (dull grey) but the same light neutral tone that
         // highlights the rest of the interface: the channel is not keeping quiet about a
         // problem, it has simply been turned off by decision.
-        static readonly int OffRgb = Theme.Light.ToArgb();
+        static int OffRgb { get { return Theme.Light.ToArgb(); } }
 
         int ColorOf(SetEntry s)
         {
@@ -525,8 +525,8 @@ namespace AbletonManager.Nebula
         void DrawFrame(Graphics g, float cx, float cy, float scale,
                        float cosY, float sinY, float cosP, float sinP)
         {
-            using (Pen floorPen = new Pen(Color.FromArgb(14, 255, 255, 255), 1f))
-            using (Pen edgePen = new Pen(Color.FromArgb(30, 255, 255, 255), 1f))
+            using (Pen floorPen = new Pen(Theme.Ink(14), 1f))
+            using (Pen edgePen = new Pen(Theme.Ink(30), 1f))
             {
                 for (int i = 0; i <= 8; i++)
                 {
@@ -605,6 +605,9 @@ namespace AbletonManager.Nebula
         /// while saturating addition gives light: where dots have overlapped it is brighter.
         /// The colour is already premultiplied by alpha, so the buffer goes onto the window as
         /// it is.
+        ///
+        /// On the light theme there is no light to add to: overlaps would burn out to white, the
+        /// background's own colour. There the dots lie one over another like ink.
         /// </summary>
         void Splat(int w, int h, float cx, float cy, float r, int rgb, float alpha)
         {
@@ -626,6 +629,7 @@ namespace AbletonManager.Nebula
             // the radius where the dot is still solid.
             float core = 1f - (0.06f + 0.79f * _softness);
             float fadeSpan = Math.Max(0.0001f, 1f - core);
+            bool ink = !Theme.Dark;
 
             for (int y = y0; y <= y1; y++)
             {
@@ -647,6 +651,12 @@ namespace AbletonManager.Nebula
                     int i = row + x;
                     int px = _buf[i];
                     int pa = (px >> 24) & 255, pr = (px >> 16) & 255, pg = (px >> 8) & 255, pb = px & 255;
+
+                    if (ink)
+                    {
+                        int rest = 255 - ai;
+                        pa = pa * rest / 255; pr = pr * rest / 255; pg = pg * rest / 255; pb = pb * rest / 255;
+                    }
 
                     pa += ai; if (pa > 255) pa = 255;
                     pr += cr * ai / 255; if (pr > 255) pr = 255;
@@ -687,11 +697,11 @@ namespace AbletonManager.Nebula
         void DrawMarks(Graphics g)
         {
             if (_selected >= 0 && _selected < _nodes.Length && _selected != _hover)
-                Ring(g, _nodes[_selected], Color.FromArgb(150, 255, 255, 255), false);
+                Ring(g, _nodes[_selected], Theme.Ink(150), false);
 
             if (_hover >= 0 && _hover < _nodes.Length)
             {
-                Ring(g, _nodes[_hover], Color.FromArgb(230, 255, 255, 255), true);
+                Ring(g, _nodes[_hover], Theme.Ink(230), true);
 
                 SetEntry s = _sets[_nodes[_hover].Index];
                 float r = Math.Max(_nodes[_hover].SR, ScF(6f));

@@ -765,7 +765,7 @@ namespace AbletonManager.Nebula
                 int barY = Sc(Theme.ContentY) - Sc(12);
                 int barW = ClientSize.Width - pad * 2, barH = Sc(3);
                 Theme.FillRound(g, new Rectangle(pad, barY, barW, barH), barH / 2f,
-                                Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+                                Theme.Ink(0x30));
                 float pct = Math.Max(0.01f, Math.Min(1f, (float)_scanDone / _scanTotal));
                 Theme.FillRound(g, new Rectangle(pad, barY, (int)(barW * pct), barH), barH / 2f,
                                 Color.FromArgb(0xFF, 0x00, 0x7A, 0xCC));

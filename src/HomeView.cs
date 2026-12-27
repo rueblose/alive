@@ -469,6 +469,20 @@ namespace AbletonManager
 
         // ------------------------------------------------------------------ content
 
+        /// <summary>The place in the grid, put back at once rather than scrolled to.</summary>
+        public int ScrollOffset
+        {
+            get { return _scroll; }
+            set
+            {
+                _scroll = value;
+                ClampScroll();
+                _scrollTarget = _scrollCurrent = _scroll;
+                _scroller.SyncPosition(_scroll);
+                Invalidate();
+            }
+        }
+
         public void Rebuild() { Rebuild(true); }
 
         /// <summary>
@@ -1857,7 +1871,7 @@ namespace AbletonManager
             // A soft dashed contour along the card's rounded outline, with no background and no
             // solid stroke
             int borderAlpha = _newSelected ? 0xFF : (int)Math.Round((0x22 + 0x2A * hoverFactor) * entrance);
-            Color dashColor = _newSelected ? Theme.Light : Color.FromArgb(borderAlpha, 0xFF, 0xFF, 0xFF);
+            Color dashColor = _newSelected ? Theme.Light : Theme.Ink(borderAlpha);
             float dashWidth = _newSelected ? 1.5f : 1.2f;
             if (borderAlpha > 0)
             {
@@ -1872,7 +1886,7 @@ namespace AbletonManager
                 }
             }
 
-            Color ink = hoverFactor > 0.01f ? Theme.Interpolate(Theme.TextDim, Color.White, hoverFactor) : Theme.TextDim;
+            Color ink = hoverFactor > 0.01f ? Theme.Interpolate(Theme.TextDim, Theme.Bright, hoverFactor) : Theme.TextDim;
             // Mixed rather than made transparent: the caption below is GDI text, which ignores
             // alpha. The card has no fill, so what lies under it is the window background.
             if (entrance < 1.0f) ink = Theme.Interpolate(Theme.Bg, ink, entrance);
@@ -1888,8 +1902,8 @@ namespace AbletonManager
 
             // A frosted glass circle under the plus glyph
             RectangleF discRect = new RectangleF(discX, discY, discDiam, discDiam);
-            Color discBg = Color.FromArgb((int)Math.Round((0x12 + 0x1E * hoverFactor) * entrance), 0xFF, 0xFF, 0xFF);
-            Color discBorder = Color.FromArgb((int)Math.Round((0x1E + 0x28 * hoverFactor) * entrance), 0xFF, 0xFF, 0xFF);
+            Color discBg = Theme.Ink((int)Math.Round((0x12 + 0x1E * hoverFactor) * entrance));
+            Color discBorder = Theme.Ink((int)Math.Round((0x1E + 0x28 * hoverFactor) * entrance));
 
             using (Brush discBrush = new SolidBrush(discBg))
                 g.FillEllipse(discBrush, discRect);
@@ -1940,7 +1954,7 @@ namespace AbletonManager
             // the card did not respond to the cursor at all.
             if (!selected && hoverFactor > 0.01f)
                 Theme.DrawRound(g, b, cardR,
-                    Color.FromArgb((int)Math.Round(0x3C * hoverFactor * entrance), 255, 255, 255), 1.2f);
+                    Theme.Ink((int)Math.Round(0x3C * hoverFactor * entrance)), 1.2f);
             if (selected)
             {
                 // Selection in ordinary light rather than the accent: the accent is claimed by
@@ -2029,7 +2043,7 @@ namespace AbletonManager
             {
                 Rectangle pb = new Rectangle(t.Play.X + dx, t.Play.Y + dy, t.Play.Width, t.Play.Height);
                 bool ph = hot && _playHot;
-                Color btnBg = ph ? Color.White : Theme.Light;
+                Color btnBg = ph ? Theme.Bright : Theme.Light;
                 if (entrance < 0.99f) btnBg = Color.FromArgb((int)Math.Round(btnBg.A * entrance), btnBg);
                 Theme.FillRound(g, pb, pb.Height / 2f, btnBg);
 
@@ -2122,8 +2136,8 @@ namespace AbletonManager
         void PaintTagPill(Graphics g, Rectangle chip)
         {
             float r = chip.Height / 2f;
-            Theme.FillRound(g, chip, r, Color.FromArgb(0xEE, 0x3A, 0x3A, 0x3D));
-            Theme.DrawRound(g, chip, r, Color.FromArgb(0x3C, 0xFF, 0xFF, 0xFF), 1f);
+            Theme.FillRound(g, chip, r, Theme.ChipFill);
+            Theme.DrawRound(g, chip, r, Theme.Ink(0x3C), 1f);
         }
 
         /// <summary>One tag pill over the preview.</summary>

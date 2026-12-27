@@ -65,6 +65,7 @@ namespace AbletonManager
                 ulong h = Fnv(setPath.ToLowerInvariant(), FnvOffset);
                 h = Fnv(fi.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture), h);
                 h = Fnv(fi.Length.ToString(CultureInfo.InvariantCulture), h);
+                if (!Theme.Dark) h = Fnv("light", h);        // see LiveColors.Shown
                 return Path.Combine(Dir, h.ToString("x16") + ".png");
             }
             catch { return null; }

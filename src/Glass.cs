@@ -26,6 +26,17 @@ namespace AbletonManager
         /// </summary>
         public static bool Enabled = Supported();
 
+        /// <summary>
+        /// Show and hide this window without the system's fade: when a window takes the place
+        /// of another one exactly like it (Program.Rebuild), the fade lets the desktop flash
+        /// through between them.
+        /// </summary>
+        public static void NoTransitions(Form f)
+        {
+            try { int on = 1; DwmSetWindowAttribute(f.Handle, 3 /* DWMWA_TRANSITIONS_FORCEDISABLED */, ref on, 4); }
+            catch { }
+        }
+
         static Icon _appIcon;
 
         /// <summary>
@@ -117,7 +128,7 @@ namespace AbletonManager
         }
 
         /// <summary>
-        /// Only the dark title bar and rounded corners, without the glass itself. Needed by
+        /// Only the title bar in the theme's colour and rounded corners, without the glass itself. Needed by
         /// windows where glass is deliberately off (see GlassDialog.UseGlass) — it was measured
         /// that DwmExtendFrameIntoClientArea makes native child HWNDs (a TextBox, for instance)
         /// unpredictably blended with whatever is physically behind the window, and that this
@@ -130,7 +141,7 @@ namespace AbletonManager
             if (!f.IsHandleCreated) return;
             try
             {
-                int dark = 1; DwmSetWindowAttribute(f.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, 4);
+                int dark = Theme.Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, 4);
             }
             catch { }
             SetCornerRounding(f, true);

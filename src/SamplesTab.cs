@@ -83,19 +83,24 @@ namespace AbletonManager
         // "2026-0…". A sorted column's header carries its arrow too: "Samples" needs 113 with
         // it and "Projects" 109, measured. The name and the location share whatever is left, and
         // are cut in the middle: what tells two samples apart is at the end — "(7).wav".
-        static readonly List<SampleCol> SampleCatalog = new List<SampleCol>
+        static List<SampleCol> SampleCatalog = BuildSampleCatalog();
+
+        static List<SampleCol> BuildSampleCatalog()
         {
-            new SampleCol { Id = "Name", Title = "Name", Width = 0, Font = Theme.FTitle, Color = Theme.Text, Path = true },
-            new SampleCol { Id = "Location", Title = "Location", Width = 0, Path = true },
-            new SampleCol { Id = "Samples", Title = "Samples", Width = 130, Right = true },
-            new SampleCol { Id = "Used", Title = "Used", Width = 90, Right = true },
-            new SampleCol { Id = "Copies", Title = "Copies", Width = 110, Right = true },
-            new SampleCol { Id = "Projects", Title = "Projects", Width = 120, Right = true },
-            new SampleCol { Id = "LastUsed", Title = "Last used", Width = 150 },
-            new SampleCol { Id = "Created", Title = "Created", Width = 150 },
-            new SampleCol { Id = "Modified", Title = "Modified", Width = 150 },
-            new SampleCol { Id = "Size", Title = "Size", Width = 130, Right = true },
-        };
+            return new List<SampleCol>
+            {
+                new SampleCol { Id = "Name", Title = "Name", Width = 0, Font = Theme.FTitle, Color = Theme.Text, Path = true },
+                new SampleCol { Id = "Location", Title = "Location", Width = 0, Path = true },
+                new SampleCol { Id = "Samples", Title = "Samples", Width = 130, Right = true },
+                new SampleCol { Id = "Used", Title = "Used", Width = 90, Right = true },
+                new SampleCol { Id = "Copies", Title = "Copies", Width = 110, Right = true },
+                new SampleCol { Id = "Projects", Title = "Projects", Width = 120, Right = true },
+                new SampleCol { Id = "LastUsed", Title = "Last used", Width = 150 },
+                new SampleCol { Id = "Created", Title = "Created", Width = 150 },
+                new SampleCol { Id = "Modified", Title = "Modified", Width = 150 },
+                new SampleCol { Id = "Size", Title = "Size", Width = 130, Right = true },
+            };
+        }
 
         static readonly string[] DefaultSampleCols =
             { "Name", "Location", "Samples", "Used", "Projects", "LastUsed", "Size" };
@@ -167,12 +172,11 @@ namespace AbletonManager
                 {
                     fresh = SampleIndex.Build(roots, off, delegate (int n)
                     {
-                        _sampleFound = n;
+                        _self.Form._sampleFound = n;
                         int now = Environment.TickCount;
                         if (now - _lastSampleInvalidate < 150) return;
                         _lastSampleInvalidate = now;
-                        try { BeginInvoke((MethodInvoker)delegate { if (SamplesDomain) Invalidate(); }); }
-                        catch { }
+                        Report(delegate (MainForm w) { if (w.SamplesDomain) w.Invalidate(); });
                     }, token, previous);
                     if (!token.IsCancellationRequested) fresh.SaveCache();
                     Diag.Line("samples: " + fresh.TotalSamples + " in " + fresh.Folders.Count + " folders, "
@@ -180,22 +184,21 @@ namespace AbletonManager
                 }
                 catch (Exception ex) { Diag.Fail("samples: walk", ex); fresh = null; }
 
-                try
-                {
-                    BeginInvoke((MethodInvoker)delegate
-                    {
-                        _sampleScanning = false;
-                        if (fresh != null && !token.IsCancellationRequested) _samples = fresh;
-                        if (_sampleRestart) { _sampleRestart = false; StartSampleScan(true); return; }
-                        if (SamplesDomain) { if (_sampleManual) Refill(); else RefillSamplesKeeping(SelectedSamplePath()); }
-                        Invalidate();
-                    });
-                }
-                catch { }
+                bool gone = token.IsCancellationRequested;
+                Report(delegate (MainForm f) { f.SampleScanDone(gone ? null : fresh); });
             });
             t.IsBackground = true;
             t.Priority = ThreadPriority.BelowNormal;
             t.Start();
+        }
+
+        void SampleScanDone(SampleIndex fresh)
+        {
+            _sampleScanning = false;
+            if (fresh != null) _samples = fresh;
+            if (_sampleRestart) { _sampleRestart = false; StartSampleScan(true); return; }
+            if (SamplesDomain) { if (_sampleManual) Refill(); else RefillSamplesKeeping(SelectedSamplePath()); }
+            Invalidate();
         }
 
         /// <summary>The quiet walk of a session, when one is due — see SampleIndex.WalkDue.

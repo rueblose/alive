@@ -54,7 +54,7 @@ namespace AbletonManager
         /// number have to read as a "small grey / large white" pair, and at thirteen they merge
         /// into two identical lines.
         /// </summary>
-        static readonly Font FValue = Theme.UISemibold(15f);
+        static Font FValue { get { return Theme.FValue; } }
 
         // ------------------------------------------------------------------ sizes
 
@@ -331,7 +331,7 @@ namespace AbletonManager
         /// </summary>
         Color Level(int saves)
         {
-            if (saves <= 0) return Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
+            if (saves <= 0) return Theme.Ink(0x1A);
 
             // A square root rather than straight proportion: one day with 28 saves would squash
             // the whole rest of the scale into the palest level, and the calendar would read as

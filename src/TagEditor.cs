@@ -342,7 +342,7 @@ namespace AbletonManager
                 int barH = Math.Max(Sc(20), Height * Height / _contentH);
                 int barY = (Height - barH) * _scroll / Math.Max(1, _contentH - Height);
                 Rectangle bar = new Rectangle(Width - Sc(5), barY, Sc(3), barH);
-                Theme.FillRound(g, bar, bar.Width / 2f, Color.FromArgb(0x5A, 0xFF, 0xFF, 0xFF));
+                Theme.FillRound(g, bar, bar.Width / 2f, Theme.Ink(0x5A));
             }
         }
     }
@@ -456,7 +456,7 @@ namespace AbletonManager
                 // Muted, unlike the bright pills of the field itself: these are not the
                 // project's tags yet, merely what can be added.
                 Theme.FillRound(g, c, c.Height / 2f,
-                                Color.FromArgb(hot ? 0x3D : 0x22, 0xFF, 0xFF, 0xFF));
+                                Theme.Ink(hot ? 0x3D : 0x22));
                 Chrome.DrawText(g, LabelOf(_items[i]), Font,
                                 new Rectangle(c.X, c.Y + Chrome.PillTop(g, Font, c.Height), c.Width, c.Height),
                                 hot ? Theme.Text : Theme.TextDim, Chrome.PillText);

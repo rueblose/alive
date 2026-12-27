@@ -557,7 +557,7 @@ namespace AbletonManager.Nebula
 
             if (_on)
             {
-                Color fill = Theme.Interpolate(Theme.Light, Color.White, HoverFactor);
+                Color fill = Theme.Interpolate(Theme.Light, Theme.Bright, HoverFactor);
                 Theme.FillRound(g, cb, cs * 0.28f, fill);
                 Icons.Draw(g, Glyph.Check, RectangleF.Inflate(cb, -cs * 0.22f, -cs * 0.22f), Theme.OnLight, 1.5f);
             }
@@ -615,7 +615,7 @@ namespace AbletonManager.Nebula
             Theme.Smooth(g);
 
             RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
-            Theme.DrawRound(g, r, (Height - 1) / 2f, Color.FromArgb(46, 255, 255, 255), 1f);
+            Theme.DrawRound(g, r, (Height - 1) / 2f, Theme.Ink(46), 1f);
 
             for (int i = 0; i < 4; i++)
             {
@@ -650,9 +650,9 @@ namespace AbletonManager.Nebula
             PointF[] left = { o, v3, v4, v5 };    // looks along Z — "Front"
 
             int dimA = hot ? 70 : 46;
-            Color dim = Color.FromArgb(dimA, 255, 255, 255);
-            Color lit = Theme.Interpolate(Theme.Light, Color.White, hot ? 1f : 0.4f);
-            Color edge = Color.FromArgb(hot ? 170 : 110, 255, 255, 255);
+            Color dim = Theme.Ink(dimA);
+            Color lit = Theme.Interpolate(Theme.Light, Theme.Bright, hot ? 1f : 0.4f);
+            Color edge = Theme.Ink(hot ? 170 : 110);
 
             Color topFill = kind == CameraPreset.Top ? lit : dim;
             Color rightFill = kind == CameraPreset.Side ? lit : dim;

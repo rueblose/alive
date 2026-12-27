@@ -72,7 +72,7 @@ namespace AbletonManager
 
             int a = (int)Math.Round((0x4A + 0x50 * thick) * alpha);
             float r = (vertical ? bar.Width : bar.Height) / 2f;
-            Theme.FillRound(g, bar, r, Color.FromArgb(a, 0xFF, 0xFF, 0xFF));
+            Theme.FillRound(g, bar, r, Theme.Ink(a));
         }
 
         public static readonly TextFormatFlags Left =
@@ -572,10 +572,10 @@ namespace AbletonManager
             if (!Enabled)
             {
                 using (GraphicsPath path = Theme.Round(r, Height / 2f))
-                using (Pen pen = new Pen(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF), 1f))
+                using (Pen pen = new Pen(Theme.Ink(0x10), 1f))
                     g.DrawPath(pen, path);
 
-                Color disabledText = Color.FromArgb(0xFF, 0x48, 0x48, 0x4C);
+                Color disabledText = Theme.Disabled;
                 Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), disabledText, Chrome.Center);
                 return;
             }
@@ -590,7 +590,7 @@ namespace AbletonManager
                 // A vertical gradient with the light on top — the same as the toggle's knob:
                 // the button reads as raised and therefore pressable. A flat fill looked
                 // disabled next to the outlined buttons.
-                Color top = Theme.Interpolate(Theme.LightTop, Color.White, HoverFactor);
+                Color top = Theme.Interpolate(Theme.LightTop, Theme.Bright, HoverFactor);
                 Color bottom = Theme.Interpolate(Theme.Light, Theme.LightTop, HoverFactor);
                 if (PressFactor > 0.01f)
                 {
@@ -605,7 +605,7 @@ namespace AbletonManager
                     g.FillPath(lgb, path);
 
                 // A highlight along the top arc — 1px white, fading when pressed.
-                using (Pen hi = new Pen(Color.FromArgb((int)Math.Round(0x66 * (1f - PressFactor)), 255, 255, 255), 1f))
+                using (Pen hi = new Pen(Theme.Ink((int)Math.Round(0x66 * (1f - PressFactor))), 1f))
                 using (GraphicsPath tp = Theme.RoundTop(RectangleF.Inflate(pr, -0.5f, -0.5f), rad - 0.5f))
                     g.DrawPath(hi, tp);
 
@@ -824,7 +824,7 @@ namespace AbletonManager
             // which is barely visible on a blurred background.
             Color ink = Danger ? Theme.Interpolate(Theme.Light, Color.White, HoverFactor)
                       : (Quiet ? Theme.Interpolate(Theme.TextDim, Theme.Text, HoverFactor)
-                               : Theme.Interpolate(Theme.Light, Color.White, HoverFactor));
+                               : Theme.Interpolate(Theme.Light, Theme.Bright, HoverFactor));
 
             if (_spin > 0.5f)
             {
@@ -956,17 +956,17 @@ namespace AbletonManager
             if (!Enabled)
             {
                 using (GraphicsPath path = Theme.Round(r, Height / 2f))
-                using (Pen pen = new Pen(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF), 1f))
+                using (Pen pen = new Pen(Theme.Ink(0x10), 1f))
                     g.DrawPath(pen, path);
 
-                Color disabledText = Color.FromArgb(0xFF, 0x48, 0x48, 0x4C);
+                Color disabledText = Theme.Disabled;
                 Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), disabledText, Chrome.Center);
                 return;
             }
 
             if (_checked)
             {
-                Color fill = Theme.Interpolate(Theme.Light, Color.White, HoverFactor);
+                Color fill = Theme.Interpolate(Theme.Light, Theme.Bright, HoverFactor);
                 Theme.FillRound(g, r, Height / 2f, fill);
                 Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height),
                                 Theme.OnLight, Chrome.Center);
@@ -996,13 +996,13 @@ namespace AbletonManager
             // 1. The track bed: OFF: a recessed dark glass track (Theme.Sunken plus a delicate
             // translucency) ON: the ordinary light one (Theme.Light)
             Color offSunken = Theme.Sunken;
-            Color offOverlay = Color.FromArgb((int)(0x14 + 0x0E * HoverFactor), 0xFF, 0xFF, 0xFF);
+            Color offOverlay = Theme.Ink((int)(0x14 + 0x0E * HoverFactor));
 
             using (GraphicsPath trackPath = Theme.Round(track, radius))
             {
                 if (!Enabled)
                 {
-                    using (Brush b = new SolidBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)))
+                    using (Brush b = new SolidBrush(Theme.Ink(0x14)))
                         g.FillPath(b, trackPath);
                 }
                 else
@@ -1020,7 +1020,7 @@ namespace AbletonManager
 
                         if (HoverFactor > 0.01f)
                         {
-                            using (Brush b = new SolidBrush(Color.FromArgb((int)(0x20 * HoverFactor * t), 255, 255, 255)))
+                            using (Brush b = new SolidBrush(Theme.Ink((int)(0x20 * HoverFactor * t))))
                                 g.FillPath(b, trackPath);
                         }
                     }
@@ -1032,14 +1032,14 @@ namespace AbletonManager
             if (Enabled)
             {
                 int borderAlpha = (int)(0x26 * (1f - t) + 0x30 * t + 0x10 * HoverFactor);
-                using (Pen pen = new Pen(Color.FromArgb(borderAlpha, 255, 255, 255), 1f))
+                using (Pen pen = new Pen(Theme.Ink(borderAlpha), 1f))
                 using (GraphicsPath path = Theme.Round(new RectangleF(track.X + 0.5f, track.Y + 0.5f, track.Width - 1f, track.Height - 1f), radius - 0.5f))
                 {
                     g.DrawPath(pen, path);
                 }
 
                 int hiAlpha = (int)(0x1A * (1f - t) + 0x38 * t + 0x10 * HoverFactor);
-                using (Pen hiPen = new Pen(Color.FromArgb(hiAlpha, 255, 255, 255), 1f))
+                using (Pen hiPen = new Pen(Theme.Ink(hiAlpha), 1f))
                 using (GraphicsPath topPath = Theme.RoundTop(new RectangleF(track.X + 1f, track.Y + 1f, track.Width - 2f, track.Height - 2f), radius - 1f))
                 {
                     g.DrawPath(hiPen, topPath);
@@ -1047,7 +1047,7 @@ namespace AbletonManager
             }
             else
             {
-                using (Pen pen = new Pen(Color.FromArgb(0x12, 255, 255, 255), 1f))
+                using (Pen pen = new Pen(Theme.Ink(0x12), 1f))
                 using (GraphicsPath path = Theme.Round(new RectangleF(track.X + 0.5f, track.Y + 0.5f, track.Width - 1f, track.Height - 1f), radius - 0.5f))
                 {
                     g.DrawPath(pen, path);
@@ -1072,8 +1072,8 @@ namespace AbletonManager
                 RectangleF s2 = new RectangleF(knobX, knobY + 1f, knobDiam, knobDiam);
                 using (Brush b2 = new SolidBrush(Color.FromArgb(0x35, 0, 0, 0))) g.FillEllipse(b2, s2);
 
-                Color knobTop = Theme.Interpolate(Color.FromArgb(255, 0xE8, 0xE8, 0xEB), Color.FromArgb(255, 0xFF, 0xFF, 0xFF), t);
-                Color knobBottom = Theme.Interpolate(Color.FromArgb(255, 0xC6, 0xC6, 0xCA), Color.FromArgb(255, 0xEE, 0xEE, 0xF2), t);
+                Color knobTop = Theme.Interpolate(Theme.Dark ? Color.FromArgb(255, 0xE8, 0xE8, 0xEB) : Color.White, Color.FromArgb(255, 0xFF, 0xFF, 0xFF), t);
+                Color knobBottom = Theme.Interpolate(Theme.Dark ? Color.FromArgb(255, 0xC6, 0xC6, 0xCA) : Color.FromArgb(255, 0xF2, 0xF2, 0xF5), Color.FromArgb(255, 0xEE, 0xEE, 0xF2), t);
 
                 if (knobRect.Width > 0 && knobRect.Height > 0)
                 {
@@ -1098,7 +1098,7 @@ namespace AbletonManager
             }
             else
             {
-                Color disKnob = Color.FromArgb(0x60, 255, 255, 255);
+                Color disKnob = Theme.Ink(0x60);
                 using (Brush b = new SolidBrush(disKnob))
                     g.FillEllipse(b, knobRect);
             }
@@ -1211,7 +1211,7 @@ namespace AbletonManager
                 if (i == _index)
                 {
                     RectangleF sr = SegRect(i);
-                    Theme.DrawRound(g, sr, sr.Height / 2f, Color.FromArgb(115, 255, 255, 255), 1f);
+                    Theme.DrawRound(g, sr, sr.Height / 2f, Theme.Ink(115), 1f);
                 }
             }
 
@@ -1617,7 +1617,7 @@ namespace AbletonManager
                     int sx = x0 + TextW(g, selStart);
                     int sw = TextW(g, selStart + selLen) - TextW(g, selStart);
                     int cy = (Height - Sc(20)) / 2;
-                    using (SolidBrush selBrush = new SolidBrush(Color.FromArgb(0xFF, 0x3A, 0x3A, 0x5E)))
+                    using (SolidBrush selBrush = new SolidBrush(Theme.Selection))
                         g.FillRectangle(selBrush, sx, cy, Math.Max(Sc(2), sw), Sc(20));
                 }
 
@@ -1963,6 +1963,10 @@ namespace AbletonManager
 
     public static class DarkMenu
     {
+        /// <summary>A menu is on the screen.</summary>
+        public static bool AnyOpen { get { return _open > 0; } }
+        static int _open;
+
         public static ContextMenuStrip Create()
         {
             ContextMenuStrip m = new ContextMenuStrip();
@@ -1973,6 +1977,8 @@ namespace AbletonManager
             m.Font = Theme.FButton;
             m.ShowImageMargin = false;
             m.DropShadowEnabled = true;
+            m.Opened += delegate { _open++; };
+            m.Closed += delegate { _open--; };
             m.Opening += delegate
             {
                 // Windows 11 rounds the menu itself, smoothly, hairline included; the region
@@ -2202,8 +2208,8 @@ namespace AbletonManager
 
             // The background trough with rounded ends
             Color trackBg = Hot || _drag
-                ? Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)
-                : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF);
+                ? Theme.Ink(0x50)
+                : Theme.Ink(0x30);
 
             Theme.FillRound(g, t, r, trackBg);
 
@@ -2213,7 +2219,7 @@ namespace AbletonManager
             float doneW = t.Width * _progress;
             if (doneW > 0f)
                 Theme.FillRound(g, new RectangleF(t.X, t.Y, doneW, t.Height), r,
-                                Hot || _drag ? Color.White : Theme.Text);
+                                Hot || _drag ? Theme.Bright : Theme.Text);
 
             // The knob appears only under the cursor: at rest the bar reads as an even progress
             // line, and it can still be dragged — the cursor will say so.
@@ -2223,7 +2229,7 @@ namespace AbletonManager
                 float kx = t.X + doneW;
                 float ky = t.Y + t.Height / 2f;
                 Theme.FillRound(g, new RectangleF(kx - knob / 2f, ky - knob / 2f, knob, knob),
-                                knob / 2f, Color.White);
+                                knob / 2f, Theme.Bright);
             }
         }
     }
@@ -2262,7 +2268,7 @@ namespace AbletonManager
             if (string.IsNullOrEmpty(_text)) return;
             Theme.Smooth(g);
 
-            Color col = Theme.Interpolate(Theme.TextDim, Color.White, HoverFactor);
+            Color col = Theme.Interpolate(Theme.TextDim, Theme.Bright, HoverFactor);
             Font font = Theme.FTitle;
 
             Chrome.DrawText(g, _text, font, ClientRectangle, col,
@@ -2376,10 +2382,10 @@ namespace AbletonManager
             // The fill covers the whole box rather than following the contour: the shape is
             // held by the Region, and the antialiased edge of a fill inside it would give a
             // dark rim from BackColor.
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(0xF4, 0x1A, 0x1A, 0x1D)))
+            using (SolidBrush b = new SolidBrush(Theme.PopupFill))
                 g.FillRectangle(b, ClientRectangle);
             using (GraphicsPath path = Theme.Round(rect, cornerR))
-            using (Pen p = new Pen(Color.FromArgb(30, 255, 255, 255), 1f))
+            using (Pen p = new Pen(Theme.Ink(30), 1f))
                 g.DrawPath(p, path);
 
             float padY = Sc(14);
@@ -2391,18 +2397,18 @@ namespace AbletonManager
 
             // The grey background track
             RectangleF fullTrack = new RectangleF(tx - r, padY, trackW, trackH);
-            Theme.FillRound(g, fullTrack, r, Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+            Theme.FillRound(g, fullTrack, r, Theme.Ink(0x38));
 
             // The filled white part from the bottom up to the knob
             if (knobY < padY + trackH)
             {
                 RectangleF playedRect = new RectangleF(tx - r, knobY, trackW, (padY + trackH) - knobY);
-                Theme.FillRound(g, playedRect, r, Color.White);
+                Theme.FillRound(g, playedRect, r, Theme.Bright);
             }
 
             // The white round knob
             float knobR = Sc(6);
-            Theme.FillRound(g, new RectangleF(tx - knobR, knobY - knobR, knobR * 2, knobR * 2), knobR, Color.White);
+            Theme.FillRound(g, new RectangleF(tx - knobR, knobY - knobR, knobR * 2, knobR * 2), knobR, Theme.Bright);
         }
     }
 }

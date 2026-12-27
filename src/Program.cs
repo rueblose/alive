@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 using System.Globalization;
 using System.Threading;
@@ -45,9 +46,8 @@ namespace Alive
             }
 
             // Order of the preamble matters: the log is opened first (some crashes happen
-            // before any window exists), the runtime's message language is pinned to English,
-            // and Glass.Enabled is read BEFORE Theme is first touched — half of its colours
-            // are computed once, off exactly that flag.
+            // before any window exists), and the runtime's message language is pinned to
+            // English.
             Diag.Start();
 
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -64,11 +64,8 @@ namespace Alive
             CultureInfo.DefaultThreadCurrentUICulture = en;
             Thread.CurrentThread.CurrentUICulture = en;
 
-            Settings startup = Settings.Load();
-            if (startup.DisableGlass) Glass.Enabled = false;
-            // Before the first window and before Theme's fonts are made: both are computed
-            // once off this (see Theme.Zoom).
-            Theme.Zoom = startup.UiScale / 100f;
+            // Before the first window: it measures and colours itself by this.
+            Look.Apply(Settings.Load());
 
             // The rescue helper's probe copies live inside other people's project folders and
             // have to disappear the moment the probe is over. If the last run was killed
@@ -82,11 +79,54 @@ namespace Alive
             try
             {
                 MainForm main = new MainForm();
-                main.StatRequested += delegate { OpenStat(main); };
+                _app = new ApplicationContext(main);
+                Attach(main);
                 main.OpenPaths(args);      // queued until the catalog is on its feet
-                Application.Run(main);
+                Application.Run(_app);
             }
             catch (Exception ex) { Report(ex, true); }
+        }
+
+        static ApplicationContext _app;
+
+        static void Attach(MainForm main)
+        {
+            main.StatRequested += delegate { OpenStat(main); };
+            main.LookChanged += delegate { Rebuild(main); };
+        }
+
+        /// <summary>
+        /// The theme, the scale or the glass changed: every window is made anew over the old
+        /// one, with what it was showing — see MainForm.Replace. The program's life hangs on
+        /// the main window, so the new one is put in charge before the old one goes.
+        /// </summary>
+        static void Rebuild(MainForm old)
+        {
+            Rectangle stat = Rectangle.Empty;
+            FormWindowState statState = FormWindowState.Normal;
+            if (_stat != null && !_stat.IsDisposed)
+            {
+                statState = _stat.WindowState;
+                stat = statState == FormWindowState.Normal ? _stat.Bounds : _stat.RestoreBounds;
+                _stat.Close();
+            }
+
+            Look.Apply(old.CurrentSettings);
+            MainForm.RebuildCatalogs();
+
+            MainForm next = new MainForm(old);
+            Attach(next);
+            _app.MainForm = next;
+            next.Replace();
+
+            if (!stat.IsEmpty)
+            {
+                OpenStat(next);
+                _stat.Bounds = stat;
+                if (statState != FormWindowState.Normal) _stat.WindowState = statState;
+                next.Activate();
+            }
+            if (old.SettingsAgain != null) next.ShowSettings(old.SettingsAgain);
         }
 
         // ------------------------------------------------------------------ Stat

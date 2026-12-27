@@ -86,12 +86,15 @@ namespace AbletonManager
         public bool SmoothScroll;
 
         /// <summary>
-        /// The program's own scale on top of the Windows one, in percent: 75, 100 or 125. Read
-        /// once at startup into Theme.Zoom, so a change applies after a restart.
+        /// The program's own scale on top of the Windows one, in percent: 75, 100 or 125 — see
+        /// Look.
         /// </summary>
         public int UiScale = 100;
 
         public static readonly int[] UiScales = { 75, 100, 125 };
+
+        /// <summary>Light, dark or after Windows — see Look. After Windows by default.</summary>
+        public string Appearance = Look.System;
 
         /// <summary>
         /// Whether to collapse the sets of one folder into a single row. On by default: a
@@ -279,6 +282,7 @@ namespace AbletonManager
                         int v;
                         if (int.TryParse(val, out v) && Array.IndexOf(UiScales, v) >= 0) s.UiScale = v;
                     }
+                    else if (key == "theme" && (val == Look.System || val == Look.Light || val == Look.Dark)) s.Appearance = val;
                     else if (key == "groupbyfolder") s.GroupByFolder = val == "1";
                     else if (key == "previewvolume")
                     {
@@ -370,6 +374,7 @@ namespace AbletonManager
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");
                 sb.Append("smoothscroll=").AppendLine(SmoothScroll ? "1" : "0");
                 sb.Append("uiscale=").AppendLine(UiScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                sb.Append("theme=").AppendLine(Appearance);
                 sb.Append("groupbyfolder=").AppendLine(GroupByFolder ? "1" : "0");
                 sb.Append("previewvolume=").AppendLine(PreviewVolume.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
                 sb.Append("pluginfolders=").AppendLine(PluginsFromFolders ? "1" : "0");

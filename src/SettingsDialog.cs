@@ -28,6 +28,7 @@ namespace AbletonManager
         readonly PillToggle _compat = new PillToggle();
         readonly PillToggle _smooth = new PillToggle();
         readonly Segmented _scale = new Segmented();
+        readonly Segmented _theme = new Segmented();
 
         readonly Segmented _source = new Segmented();
         readonly DropField _install = new DropField();
@@ -43,7 +44,6 @@ namespace AbletonManager
         readonly GlassButton _telegram = new GlassButton();
         readonly GlassButton _update = new GlassButton();
         readonly PillToggle _autoUpdate = new PillToggle();
-        readonly GlassButton _restart = new GlassButton();
 
         readonly PillToggle _mobileOn = new PillToggle();
         readonly GlassButton _pair = new GlassButton();
@@ -54,10 +54,23 @@ namespace AbletonManager
         readonly Timer _phoneTimer = new Timer();
         string _phoneShown = "";
 
-        /// <summary>The transparency toggle or the scale was touched — we offer a restart. This
-        /// used to be asked by a system MessageBox: a foreign style over a glass window, and a
-        /// mandatory answer to an accidental click on top of that.</summary>
-        bool _restartPending;
+        /// <summary>The theme, the scale or the glass was changed: the windows are to be made
+        /// anew, and this one opened again after that — see MainForm.ShowSettings.</summary>
+        public bool LookWanted;
+
+        /// <summary>Where the dialog stood, for it to come back to.</summary>
+        public sealed class Place
+        {
+            public Point Center;
+            public float Scroll;         // of the whole length: the scale may be another one
+        }
+
+        readonly Place _again;
+
+        public Place Where()
+        {
+            return new Place { Center = new Point(Left + Width / 2, Top + Height / 2), Scroll = _body.Position };
+        }
 
         /// <summary>Rebuild the catalog: the plugin settings changed.</summary>
         public bool RescanWanted;
@@ -79,9 +92,13 @@ namespace AbletonManager
         /// heading.</summary>
         readonly Body _body;
 
-        public SettingsDialog(Settings s)
+        public SettingsDialog(Settings s) : this(s, null) { }
+
+        public SettingsDialog(Settings s, Place again)
         {
             _s = s;
+            _again = again;
+            Instant = again != null;
             Caption = "Settings";
             ClientSize = new Size(Sc(700), WindowH);
 
@@ -109,12 +126,19 @@ namespace AbletonManager
             _scale.SelectedChanged += delegate
             {
                 _s.UiScale = Settings.UiScales[_scale.SelectedIndex];
-                _s.Save();
-                CheckRestart();
-                Relayout();
+                LookTouched();
             };
             _body.Controls.Add(_scale);
-            CheckRestart();
+
+            string[] themes = { Look.System, Look.Light, Look.Dark };
+            _theme.SetItems("Windows", "Light", "Dark");
+            _theme.SelectedIndex = Math.Max(0, Array.IndexOf(themes, _s.Appearance));
+            _theme.SelectedChanged += delegate
+            {
+                _s.Appearance = themes[_theme.SelectedIndex];
+                LookTouched();
+            };
+            _body.Controls.Add(_theme);
 
             _source.SetItems("Live's database", "Scan folders");
             _source.SelectedIndex = _s.PluginsFromFolders ? 1 : 0;
@@ -214,12 +238,6 @@ namespace AbletonManager
             _rescan.Click += delegate { RescanWanted = true; Close(); };
             _body.Controls.Add(_rescan);
 
-            _restart.Text = "Restart now";
-            _restart.Primary = true;
-            _restart.Visible = false;
-            _restart.Click += delegate { _s.Save(); Application.Restart(); };
-            _body.Controls.Add(_restart);
-
             _openCache.Text = "Open folder";
             _openCache.FitToText(16);
             _openCache.Click += delegate
@@ -238,13 +256,26 @@ namespace AbletonManager
 
             // One width for every button in the right column: three different widths gave three
             // different left edges in one column, and the right column fell apart.
-            GlassButton[] rightButtons = new GlassButton[] { _openCache, _rescan, _restart, _pair };
+            GlassButton[] rightButtons = new GlassButton[] { _openCache, _rescan, _pair };
             int buttonW = Sc(128);
             foreach (GlassButton b in rightButtons) buttonW = Math.Max(buttonW, b.Width);
             foreach (GlassButton b in rightButtons) b.Width = buttonW;
 
             DescribeInventoryAsync();
             RefreshInstallsAsync();
+
+            if (_again != null) { Relayout(); _body.Position = _again.Scroll; }
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            if (_again == null) return;
+            Glass.NoTransitions(this);
+            Rectangle work = Screen.FromPoint(_again.Center).WorkingArea;
+            Location = new Point(
+                Math.Max(work.Left, Math.Min(work.Right - Width, _again.Center.X - Width / 2)),
+                Math.Max(work.Top, Math.Min(work.Bottom - Height, _again.Center.Y - Height / 2)));
         }
 
         /// <summary>A button that opens a page in the browser.</summary>
@@ -291,32 +322,21 @@ namespace AbletonManager
             return ModernFolderPicker.PickFolder(Handle, title, current);
         }
 
-        /// <summary>
-        /// Window transparency is only switched through a restart, and that is not laziness:
-        /// some of the theme's colours are static readonly and are computed once off
-        /// Glass.Enabled (see MainForm.ToggleGlass, which this moved from).
-        /// </summary>
         void ToggleCompat()
         {
             _s.DisableGlass = !_compat.Checked;
-            _s.Save();
-            CheckRestart();
-            Relayout();
+            LookTouched();
         }
 
-        /// <summary>
-        /// The offer to restart lives as a line in this same window: an accidentally clicked
-        /// toggle must not demand an answer in a foreign dialog. The line is visible only while
-        /// the settings disagree with the current session (DisableGlass and Glass.Enabled are of
-        /// opposite polarity, hence the == comparison; the scale against the Theme.Zoom this
-        /// session started with): put them back and there is nothing to restart for, and the
-        /// line goes.
-        /// </summary>
-        void CheckRestart()
+        /// <summary>Applied right away. The windows are measured and coloured when they are
+        /// made, so this one closes and comes back a moment later looking the new way.</summary>
+        void LookTouched()
         {
-            bool glass = Glass.Supported() && _s.DisableGlass == Glass.Enabled;
-            bool scale = _s.UiScale != (int)Math.Round(Theme.Zoom * 100f);
-            _restartPending = glass || scale;
+            _s.Save();
+            if (Look.Matches(_s)) return;
+            LookWanted = true;
+            Glass.NoTransitions(this);
+            Close();
         }
 
         // ------------------------------------------------------------------ state
@@ -578,25 +598,16 @@ namespace AbletonManager
 
             Separator(x, ref y, w);
             Section(x, ref y, w, "Appearance");
+            Line(x, ref y, w, h, _theme, "Theme", "");
             Line(x, ref y, w, h, _scale,
                  "Interface scale",
-                 "Text and controls, on top of the Windows scale. Applies after restart.");
+                 "Text and controls, on top of the Windows scale.");
             Line(x, ref y, w, h, _smooth,
                  "Smooth scrolling",
                  "");
             Line(x, ref y, w, h, _compat,
                  "Transparency",
-                 "Glass behind the windows. On Windows 10 it can make dragging a window lag. Applies after restart.");
-
-            // A button with no caption: the line above has already said a restart is needed,
-            // and repeating it as a heading with an explanation makes three statements of one
-            // thing.
-            _restart.Visible = _restartPending;
-            if (_restartPending)
-            {
-                y -= Sc(12);   // pushed against the toggle row — they are one whole
-                Line(x, ref y, w, h, _restart, "", "");
-            }
+                 "Glass behind the windows, with the dark theme. On Windows 10 it can make dragging a window lag.");
 
             Separator(x, ref y, w);
             Section(x, ref y, w, "Plugins");
@@ -769,7 +780,7 @@ namespace AbletonManager
             {
                 if (r.Separator)
                 {
-                    using (Pen pen = new Pen(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF), 1f))
+                    using (Pen pen = new Pen(Theme.Ink(0x28), 1f))
                         g.DrawLine(pen, r.Rect.X, r.Rect.Y, r.Rect.Right, r.Rect.Y);
                     continue;
                 }
@@ -837,6 +848,13 @@ namespace AbletonManager
                 }
                 finally { _building = false; }
                 Invalidate();
+            }
+
+            /// <summary>How far down it is scrolled, 0 to 1.</summary>
+            public float Position
+            {
+                get { return MaxScroll > 0 ? _scroll / (float)MaxScroll : 0f; }
+                set { SetScroll((int)Math.Round(value * MaxScroll)); }
             }
 
             /// <summary>Scroll by one wheel notch.</summary>

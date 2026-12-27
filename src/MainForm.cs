@@ -89,7 +89,7 @@ namespace AbletonManager
         bool TableView  { get { return _mode.SelectedIndex == ModeSets; } }
 
         readonly Settings _settings;
-        readonly ProjectIndex _index = new ProjectIndex();
+        readonly ProjectIndex _index;
         ArrangementLoader _arrangements;
 
         Thread _scanThread;
@@ -106,8 +106,8 @@ namespace AbletonManager
         // returning to Sets we find the same set by this path and select it again.
         string _lastSetPath;
 
-        readonly SetFilter _filter = new SetFilter();
-        readonly PluginFilter _pluginFilterObj = new PluginFilter();
+        readonly SetFilter _filter;
+        readonly PluginFilter _pluginFilterObj;
         readonly List<string> _versions = new List<string>();   // which Live versions there are at all
 
         // A quick filter on the plugins tab: -1 — everything, then the indices of the summary
@@ -214,8 +214,21 @@ namespace AbletonManager
         // one.
         PlayerDialog _player;
 
-        public MainForm()
+        public MainForm() : this(null) { }
+
+        /// <summary>from — the window this one takes the place of, see Rebuild.cs; null for the
+        /// first one.</summary>
+        public MainForm(MainForm from)
         {
+            _from = from;
+            _replaced = from != null;
+            _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            _self = from != null ? from._self : new Holder();
+            if (from == null) _self.Form = this;
+            _index = from != null ? from._index : new ProjectIndex();
+            _filter = from != null ? from._filter : new SetFilter();
+            _pluginFilterObj = from != null ? from._pluginFilterObj : new PluginFilter();
+
             Text = "Alive " + Application.ProductVersion + " — Ableton Live Manager";
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -243,7 +256,8 @@ namespace AbletonManager
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
 
-            _settings = Settings.Load();
+            _settings = from != null ? from._settings : Settings.Load();
+            if (from != null) { from.SaveGeometry(); TakeState(from); }
             // After the defaults above and before anything is built: the sizes computed there
             // stay as the fallback for a first run, or for a window left on a screen that is no
             // longer plugged in.
@@ -275,7 +289,7 @@ namespace AbletonManager
 
         // The order here is both the order of the columns on screen and the order of the items
         // in the menu.
-        static readonly List<ColDef> Catalog = BuildCatalog();
+        static List<ColDef> Catalog = BuildCatalog();
 
         // What we show on first run and on "reset". The order is as in Catalog, or a column
         // switched on later would land in the wrong place: ToggleColumn looks for the first
@@ -437,7 +451,16 @@ namespace AbletonManager
             public Comparison<PluginStat> Sort;
         }
 
-        static readonly List<PluginColDef> PluginCatalog = BuildPluginCatalog();
+        static List<PluginColDef> PluginCatalog = BuildPluginCatalog();
+
+        /// <summary>The columns hold fonts and colours of the theme: after it changes they are
+        /// described anew.</summary>
+        public static void RebuildCatalogs()
+        {
+            Catalog = BuildCatalog();
+            PluginCatalog = BuildPluginCatalog();
+            SampleCatalog = BuildSampleCatalog();
+        }
 
         static readonly string[] DefaultPluginCols =
             { "Plugin", "Developer", "FxType", "Format", "Sets", "Status" };
@@ -976,7 +999,7 @@ namespace AbletonManager
             _home.PinnedFirst = _settings.PinnedFirst;
             _home.PinnedFirstToggled += delegate { PinnedFirstChanged(_home.PinnedFirst); };
             _home.Index = _index;
-            _filter.HiddenTags.AddRange(ProjectMeta.ParseTags(_settings.HiddenTags));
+            if (_from == null) _filter.HiddenTags.AddRange(ProjectMeta.ParseTags(_settings.HiddenTags));
             _home.SetFilter = _filter;
             _home.GroupByFolder = _settings.GroupByFolder;
             _home.Loader = _arrangements;
@@ -1535,12 +1558,17 @@ namespace AbletonManager
             SetSearchCue();
             LayoutAll();
 
-            if (_index.LoadFromCache())
+            // A window that took another's place has it all already — see Replace.
+            bool fresh = !_replaced;
+            if (fresh)
             {
-                RefreshVersions();
-                Refill();
+                if (_index.LoadFromCache())
+                {
+                    RefreshVersions();
+                    Refill();
+                }
+                LoadSamplesFromCache();
             }
-            LoadSamplesFromCache();
 
             Invalidate(true);
             _shown = true;
@@ -1552,6 +1580,13 @@ namespace AbletonManager
             // Tags, notes and pins can now change from the phone too — possibly from the
             // background process, which writes the files behind this window's back.
             MetaSync.Start(this, RefillPreservingView);
+
+            if (!fresh)
+            {
+                Rewatch();
+                FlushPending();
+                return;
+            }
 
             if (_settings.IsFirstRun) { if (EditFolders(false, false)) { FlushPending(); return; } }
             StartScan(false);
@@ -1670,6 +1705,11 @@ namespace AbletonManager
         {
             // A click outside an open modal window — this is where the system sound comes from.
             if (Chrome.SwallowBlockedClick(ref m)) return;
+
+            // Windows went light or dark.
+            if (m.Msg == 0x001A /* WM_SETTINGCHANGE */ && m.LParam != IntPtr.Zero && _shown
+                && _settings.Appearance == AbletonManager.Look.System
+                && Marshal.PtrToStringAuto(m.LParam) == "ImmersiveColorSet") LookLater();
 
             // The sizing frame takes no room: the client area is the whole window. An untouched
             // rectangle and a zero answer is exactly how that is said.
@@ -1798,16 +1838,7 @@ namespace AbletonManager
                 if (_dotVersion.Length > 0) _settings.SeenUpdate = _dotVersion;
             }
 
-            bool rescan;
-            using (SettingsDialog d = new SettingsDialog(_settings))
-            {
-                d.ShowDialog(this);
-                rescan = d.RescanWanted;
-                if (d.SeenVersion.Length > 0) _settings.SeenUpdate = d.SeenVersion;
-            }
-
-            _settings.Save();
-            if (rescan) StartScan(true);
+            ShowSettings(null);
         }
 
         // ------------------------------------------------------------------- help
@@ -2113,7 +2144,7 @@ namespace AbletonManager
                 int barY = top - Sc(12);
 
                 Rectangle barRect = new Rectangle(barX, barY, barW, barH);
-                Theme.FillRound(g, barRect, barH / 2f, Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+                Theme.FillRound(g, barRect, barH / 2f, Theme.Ink(0x30));
 
                 int fillW = (int)(barW * share);
                 if (fillW > 0)
@@ -3949,6 +3980,57 @@ namespace AbletonManager
             UpdateSelectionBar();
         }
 
+        void CreatePlayer()
+        {
+            _player = new PlayerDialog();
+            // We set the owner ourselves — there will be no Show(owner) here, and the
+            // window still has to be centred and positioned relative to the main one.
+            _player.Owner = this;
+            // We force the handle without showing the window: a preview is sound and a mini
+            // transport in the footer, not a popup window. Without a handle BeginInvoke
+            // inside the player (the waveform, the auto-advance) will not work.
+            // CreateControl() will not do here — with Visible=false it quietly does
+            // nothing; and Handle by itself does not lay the child controls out, so a
+            // gentle nudge with a resize follows — the same device used in this session to
+            // check a form offline, only with no screen it shows nothing.
+            IntPtr forceHandle = _player.Handle;
+            Size s0 = _player.Size;
+            _player.Size = new Size(s0.Width + 1, s0.Height);
+            _player.Size = s0;
+            _player.SetChanged += delegate (SetEntry changed) {
+                _home.PlayingTag = changed;
+                if (!SamplesDomain) _list.PlayingTag = changed;
+                UpdatePlayerTransport();   // the track changed — we re-check Playing
+                _list.Invalidate();
+                _home.Invalidate();
+            };
+            _player.PlayStateChanged += UpdatePlayerTransport;
+            _player.FormClosed += delegate
+            {
+                _playerTimer.Stop();
+                _playerTimeLeftStr = _playerTimeRightStr = "";
+                _playerSeek.Progress = 0f;
+                _player = null;
+                _playerVolPopup.Visible = false;
+                _volPopupTimer.Stop();
+                _playerSetLink.SetName = "";
+                _home.PlayingTag = null;
+                _home.Playing = false;
+                if (!SamplesDomain) { _list.PlayingTag = null; _list.Playing = false; }
+                _list.Invalidate();
+                _home.Invalidate();
+                LayoutAll();       // hides the mini transport — there is nothing left to control
+                Invalidate(true);
+            };
+            _playerTimer.Start();
+            _status = "";          // the "no renders" caption belonged to the previous set
+            LayoutAll();           // shows the mini transport now that there is a player
+            // The layout does not repaint the form background by itself, and the old status
+            // line stayed in the footer's place — the transport buttons stood on top of it.
+            // A full repaint exactly once, on opening.
+            Invalidate(true);
+        }
+
         /// <summary>
         /// Hand a set to the player, creating it if there is none yet. autoStart false only
         /// loads it — see PlayerDialog.LoadSet.
@@ -3957,56 +4039,7 @@ namespace AbletonManager
         {
             if (s == null) return;
 
-            if (_player == null || _player.IsDisposed)
-            {
-                _player = new PlayerDialog();
-                // We set the owner ourselves — there will be no Show(owner) here, and the
-                // window still has to be centred and positioned relative to the main one.
-                _player.Owner = this;
-                // We force the handle without showing the window: a preview is sound and a mini
-                // transport in the footer, not a popup window. Without a handle BeginInvoke
-                // inside the player (the waveform, the auto-advance) will not work.
-                // CreateControl() will not do here — with Visible=false it quietly does
-                // nothing; and Handle by itself does not lay the child controls out, so a
-                // gentle nudge with a resize follows — the same device used in this session to
-                // check a form offline, only with no screen it shows nothing.
-                IntPtr forceHandle = _player.Handle;
-                Size s0 = _player.Size;
-                _player.Size = new Size(s0.Width + 1, s0.Height);
-                _player.Size = s0;
-                _player.SetChanged += delegate (SetEntry changed) {
-                    _home.PlayingTag = changed;
-                    if (!SamplesDomain) _list.PlayingTag = changed;
-                    UpdatePlayerTransport();   // the track changed — we re-check Playing
-                    _list.Invalidate();
-                    _home.Invalidate();
-                };
-                _player.PlayStateChanged += UpdatePlayerTransport;
-                _player.FormClosed += delegate
-                {
-                    _playerTimer.Stop();
-                    _playerTimeLeftStr = _playerTimeRightStr = "";
-                    _playerSeek.Progress = 0f;
-                    _player = null;
-                    _playerVolPopup.Visible = false;
-                    _volPopupTimer.Stop();
-                    _playerSetLink.SetName = "";
-                    _home.PlayingTag = null;
-                    _home.Playing = false;
-                    if (!SamplesDomain) { _list.PlayingTag = null; _list.Playing = false; }
-                    _list.Invalidate();
-                    _home.Invalidate();
-                    LayoutAll();       // hides the mini transport — there is nothing left to control
-                    Invalidate(true);
-                };
-                _playerTimer.Start();
-                _status = "";          // the "no renders" caption belonged to the previous set
-                LayoutAll();           // shows the mini transport now that there is a player
-                // The layout does not repaint the form background by itself, and the old status
-                // line stayed in the footer's place — the transport buttons stood on top of it.
-                // A full repaint exactly once, on opening.
-                Invalidate(true);
-            }
+            if (_player == null || _player.IsDisposed) CreatePlayer();
 
             if (playlist == null) playlist = new List<SetEntry>();
             if (playlist.Count == 0) playlist.Add(s);
@@ -4447,52 +4480,51 @@ namespace AbletonManager
                 {
                     _index.Scan(_settings, delegate (int done, int total, string current)
                     {
-                        _scanDone = done; _scanTotal = total;
+                        MainForm f = _self.Form;
+                        f._scanDone = done; f._scanTotal = total;
                         int now = Environment.TickCount;
                         if (now - _lastScanInvalidate > 100)
                         {
                             _lastScanInvalidate = now;
-                            try { BeginInvoke((MethodInvoker)delegate { Invalidate(); }); }
-                            catch { }
+                            Report(delegate (MainForm w) { w.Invalidate(); });
                         }
                     }, token);
                     Diag.Line("scan: done, " + _index.Sets.Count + " sets");
                 }
                 catch (Exception ex) { Diag.Fail("scan", ex); }
 
-                try
-                {
-                    BeginInvoke((MethodInvoker)delegate
-                    {
-                        bool wasManual = _manualScan;
-                        _scanning = false;
-                        RefreshVersions();
-                        if (wasManual) Refill(); else RefillPreservingView();
-                        if (CatalogRebuilt != null) CatalogRebuilt();
-                        // We no longer write the final summary ("Indexed N sets · M with
-                        // missing files"): how many sets are shown stands at the top as it is,
-                        // and the losses are visible as coloured marks in the rows themselves.
-                        // The line at the bottom is left only for what there is no other way of
-                        // learning — errors from actions.
-                        Status("");
-
-                        // Now there is a catalog to look a path up in — see OpenPaths.
-                        FlushPending();
-                        CheckUpdatesInBackground();
-
-                        // The library is walked at most once per session, after the sets: two
-                        // walks on one disk at once only slow each other down.
-                        WalkSamplesOnce();
-
-                        // Something else on disk changed while we were scanning — we go round
-                        // once more, or those edits would wait for the next occasion.
-                        if (_rescanPending) { _rescanPending = false; StartScan(false); }
-                    });
-                }
-                catch { }
+                Report(delegate (MainForm f) { f.ScanDone(); });
             });
             _scanThread.IsBackground = true;
             _scanThread.Start();
+        }
+
+        /// <summary>The walk is over: show what it found.</summary>
+        void ScanDone()
+        {
+            bool wasManual = _manualScan;
+            _scanning = false;
+            RefreshVersions();
+            if (wasManual) Refill(); else RefillPreservingView();
+            if (CatalogRebuilt != null) CatalogRebuilt();
+            // We no longer write the final summary ("Indexed N sets · M with
+            // missing files"): how many sets are shown stands at the top as it is,
+            // and the losses are visible as coloured marks in the rows themselves.
+            // The line at the bottom is left only for what there is no other way of
+            // learning — errors from actions.
+            Status("");
+
+            // Now there is a catalog to look a path up in — see OpenPaths.
+            FlushPending();
+            CheckUpdatesInBackground();
+
+            // The library is walked at most once per session, after the sets: two
+            // walks on one disk at once only slow each other down.
+            WalkSamplesOnce();
+
+            // Something else on disk changed while we were scanning — we go round
+            // once more, or those edits would wait for the next occasion.
+            if (_rescanPending) { _rescanPending = false; StartScan(false); }
         }
 
         void RefreshVersions()
@@ -4623,8 +4655,23 @@ namespace AbletonManager
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            SaveGeometry();
             Settings.RootsChanged -= OnGlobalRootsChanged;
+            _lookTimer.Dispose();
+            if (_handedOver)
+            {
+                // Everything alive has moved to the next window; only what is this one's own
+                // is let go.
+                if (_watch != null) { try { _watch.Dispose(); } catch { } _watch = null; }
+                if (_player != null && !_player.IsDisposed) _player.ShutDown();
+                _playerTimer.Stop();
+                _volPopupTimer.Stop();
+                _previewTimer.Stop();
+                _preview.Dispose();
+                base.OnFormClosing(e);
+                return;
+            }
+
+            SaveGeometry();
             if (_cancel != null) { try { _cancel.Cancel(); } catch { } }
             if (_sampleCancel != null) { try { _sampleCancel.Cancel(); } catch { } }
             if (_watch != null) { try { _watch.Dispose(); } catch { } _watch = null; }

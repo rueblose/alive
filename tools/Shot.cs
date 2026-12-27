@@ -37,6 +37,21 @@ namespace AliveTools
         [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hWnd, ref POINT p);
         [DllImport("user32.dll")] static extern IntPtr PostMessage(IntPtr hWnd, uint msg, IntPtr wp, IntPtr lp);
 
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
+
+        /// <summary>The main window as of now: a change of theme or scale puts another one in
+        /// its place.</summary>
+        static IntPtr MainOf(Process p, IntPtr was)
+        {
+            for (int i = 0; i < 20 && !IsWindow(was); i++)
+            {
+                p.Refresh();
+                if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle;
+                Thread.Sleep(100);
+            }
+            return was;
+        }
+
         delegate bool EnumProc(IntPtr hWnd, IntPtr param);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr param);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
@@ -236,15 +251,10 @@ namespace AliveTools
             POINT screen = new POINT(x, y);
             ClientToScreen(window, ref screen);
             IntPtr popup = PopupAt(window, screen);
-            if (popup != IntPtr.Zero)
-            {
-                local = screen;
-                ScreenToClient(popup, ref local);
-                return popup;
-            }
-
-            IntPtr cur = window;
-            local = new POINT(x, y);
+            // A popup may be a dialog, and it has controls of its own.
+            IntPtr cur = popup != IntPtr.Zero ? popup : window;
+            local = screen;
+            ScreenToClient(cur, ref local);
             for (int depth = 0; depth < 16; depth++)
             {
                 IntPtr child = ChildWindowFromPointEx(cur, local, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
@@ -443,6 +453,7 @@ namespace AliveTools
 
                 for (int i = 0; i < clicks.Count; i++)
                 {
+                    hwnd = MainOf(p, hwnd);
                     IntPtr over = ModalOf(p, hwnd);
                     // Text goes into whatever the program has opened last: a window that is not
                     // modal (search everything) is not in the way of the main one's clicks.
@@ -461,6 +472,7 @@ namespace AliveTools
                     Thread.Sleep(900);      // the window gets time to rebuild the list
                 }
 
+                hwnd = MainOf(p, hwnd);
                 if (clicks.Count > 0 && !popups)
                 {
                     IntPtr modal = ModalOf(p, hwnd);

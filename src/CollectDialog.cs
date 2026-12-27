@@ -462,7 +462,7 @@ namespace AbletonManager
                                 Theme.FBody, head, Theme.Text, Chrome.Left);
 
                 RectangleF bar = new RectangleF(left, head.Bottom + Sc(16), right - left, Sc(6));
-                Theme.FillRound(g, bar, bar.Height / 2f, Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+                Theme.FillRound(g, bar, bar.Height / 2f, Theme.Ink(0x30));
                 if (total > 0 && done > 0)
                 {
                     RectangleF fill = new RectangleF(bar.X, bar.Y, bar.Width * done / (float)total, bar.Height);

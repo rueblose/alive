@@ -85,7 +85,7 @@ namespace AbletonManager
             if (!Below(y + Sc(28)))
             {
                 float cx = Pad + box / 2f - Sc(2), cy = y + Sc(28) / 2f, a = Sc(4);
-                using (Pen pen = new Pen(hot ? Color.White : Theme.TextDim, 1.6f))
+                using (Pen pen = new Pen(hot ? Theme.Bright : Theme.TextDim, 1.6f))
                 {
                     pen.StartCap = LineCap.Round;
                     pen.EndCap = LineCap.Round;
@@ -107,7 +107,7 @@ namespace AbletonManager
             int tw = TextRenderer.MeasureText(g, title, Theme.FLabel, new Size(w, Sc(28)), PanelLeft).Width;
             if (!Below(y + Sc(28)))
                 Chrome.DrawText(g, title, Theme.FLabel, new Rectangle(x, y, Pad + w - x, Sc(28)),
-                                hot ? Color.White : Theme.TextDim, PanelLeft);
+                                hot ? Theme.Bright : Theme.TextDim, PanelLeft);
             _foldRects.Add(new Rectangle(Pad, y, x - Pad + tw, Sc(28)));
             _foldKeys.Add(key);
             return y + Sc(28);
@@ -257,6 +257,20 @@ namespace AbletonManager
         }
 
         int Pad { get { return Sc(Theme.PanelPad); } }
+
+        /// <summary>How far the panel is scrolled; set, it goes there at once.</summary>
+        public int ScrollOffset
+        {
+            get { return _scroll; }
+            set
+            {
+                // The length of the content is only known once it has been drawn.
+                _scroll = Math.Max(0, value);
+                _scrollTarget = _scrollCurrent = _scroll;
+                _scroller.SyncPosition(_scroll);
+                Invalidate();
+            }
+        }
 
         /// <summary>The sample preview's volume, 0..1 — the slider right under a sample's wave.
         /// Set from outside quietly; moved by hand, it raises PreviewVolumeChanged.</summary>
@@ -977,7 +991,7 @@ namespace AbletonManager
             {
                 Chrome.DrawText(g, plugTitle,
                                 Theme.FLabel, new Rectangle(titleX, plugHead.Y, Pad + w - titleX, plugHead.Height),
-                                foldHot ? Color.White : Theme.TextDim, PanelLeft);
+                                foldHot ? Theme.Bright : Theme.TextDim, PanelLeft);
                 if (_set.MissingPlugins > 0)
                 {
                     string missingText = _set.MissingPlugins + " missing";
@@ -998,10 +1012,10 @@ namespace AbletonManager
 
                     if (_pluginsSectionHot)
                     {
-                        Color btnInk = _copyPluginsHot ? Color.White : Theme.TextDim;
+                        Color btnInk = _copyPluginsHot ? Theme.Bright : Theme.TextDim;
                         Chrome.DrawText(g, btnText, Theme.FLabel, _copyPluginsRect, btnInk, PanelLeft);
                         if (_copyPluginsHot)
-                            Underline(g, btnText, Theme.FLabel, _copyPluginsRect, Color.White);
+                            Underline(g, btnText, Theme.FLabel, _copyPluginsRect, Theme.Bright);
                     }
                 }
             }
@@ -1141,7 +1155,7 @@ namespace AbletonManager
                     int cw = Math.Min(w, ts.Width + Sc(18));
                     if (cx > Pad && cx + cw > Pad + w) { cx = Pad; cy += chipH + Sc(3); }
                     Rectangle chip = new Rectangle(cx, cy, cw, chipH);
-                    Theme.FillRound(g, chip, chip.Height / 2f, Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
+                    Theme.FillRound(g, chip, chip.Height / 2f, Theme.Ink(0x26));
                     Chrome.DrawText(g, tag, Theme.FBadge,
                                     new Rectangle(chip.X, chip.Y + Chrome.PillTop(g, Theme.FBadge, chip.Height),
                                                   chip.Width, chip.Height),
@@ -1271,12 +1285,12 @@ namespace AbletonManager
                 Size ds = TextRenderer.MeasureText(g, stamp, Theme.FBadge, new Size(rr.Width, rr.Height), PanelRight);
                 Chrome.DrawText(g, v.Name, Theme.FBadge,
                                 new Rectangle(rr.X, rr.Y, rr.Width - ds.Width - Sc(8), rr.Height),
-                                hot ? Color.White : c, PanelLeft);
+                                hot ? Theme.Bright : c, PanelLeft);
                 Chrome.DrawText(g, stamp, Theme.FBadge, rr, Theme.TextDim, PanelRight);
 
                 // We do not underline the current one even under the cursor: there is no point
                 // clicking it.
-                if (hot && !current) Underline(g, v.Name, Theme.FBadge, rr, Color.White);
+                if (hot && !current) Underline(g, v.Name, Theme.FBadge, rr, Theme.Bright);
 
                 _setRowRects.Add(rr);
                 _setRowSets.Add(v);
@@ -1312,7 +1326,7 @@ namespace AbletonManager
             int top = (Height - th - gap - hh) / 2;
 
             Chrome.DrawText(g, title, Theme.FTitle, new Rectangle(pad, top, w, th),
-                            Color.FromArgb(0xB4, 0xFF, 0xFF, 0xFF), Chrome.Center);
+                            Theme.Ink(0xB4), Chrome.Center);
             Chrome.DrawText(g, hint, Theme.FLabel, new Rectangle(pad, top + th + gap, w, hh),
                             Theme.TextDim, Chrome.Center);
         }
@@ -1383,8 +1397,8 @@ namespace AbletonManager
                 if (Below(y + Sc(28))) break;
                 Rectangle rr = new Rectangle(pad, y, w, Sc(28));
                 bool hot = _setRowHot == shown;
-                Chrome.DrawText(g, s.Name, Theme.FLabel, rr, hot ? Color.White : Theme.Text, PanelLeft);
-                if (hot) Underline(g, s.Name, Theme.FLabel, rr, Color.White);
+                Chrome.DrawText(g, s.Name, Theme.FLabel, rr, hot ? Theme.Bright : Theme.Text, PanelLeft);
+                if (hot) Underline(g, s.Name, Theme.FLabel, rr, Theme.Bright);
                 _setRowRects.Add(rr);
                 _setRowSets.Add(s);
                 y += Sc(28);
@@ -1612,8 +1626,8 @@ namespace AbletonManager
             }
             bool hot = _linkRowHot == _linkRects.Count;
             string shown = RowListView.FitPath(text, Theme.FLabel, nr.Width);
-            Chrome.DrawText(g, shown, Theme.FLabel, nr, hot ? Color.White : Theme.Text, PanelLeft);
-            if (hot) Underline(g, shown, Theme.FLabel, nr, Color.White);
+            Chrome.DrawText(g, shown, Theme.FLabel, nr, hot ? Theme.Bright : Theme.Text, PanelLeft);
+            if (hot) Underline(g, shown, Theme.FLabel, nr, Theme.Bright);
             _linkRects.Add(rr);
             _linkClicks.Add(click);
             return y + Sc(28);
@@ -1720,8 +1734,8 @@ namespace AbletonManager
                 if (Below(y + Sc(28))) break;
                 bool hot = _setRowHot == shown;
                 Rectangle rr = new Rectangle(Pad, y, w, Sc(28));
-                Chrome.DrawText(g, s.Name, Theme.FLabel, rr, hot ? Color.White : Theme.Text, PanelLeft);
-                if (hot) Underline(g, s.Name, Theme.FLabel, rr, Color.White);
+                Chrome.DrawText(g, s.Name, Theme.FLabel, rr, hot ? Theme.Bright : Theme.Text, PanelLeft);
+                if (hot) Underline(g, s.Name, Theme.FLabel, rr, Theme.Bright);
                 _setRowRects.Add(rr);
                 _setRowSets.Add(s);
                 y += Sc(28);
@@ -1881,7 +1895,7 @@ namespace AbletonManager
             // The magnifier in the corner hints that the preview opens full screen.
             int mg = Sc(18);
             RectangleF mr = new RectangleF(_thumbRect.Right - mg - Sc(8), _thumbRect.Bottom - mg - Sc(8), mg, mg);
-            Icons.Draw(g, Glyph.Magnifier, mr, _thumbHot ? Color.White : Theme.TextDim, 1.6f);
+            Icons.Draw(g, Glyph.Magnifier, mr, _thumbHot ? Theme.Bright : Theme.TextDim, 1.6f);
             return y + h;
         }
 

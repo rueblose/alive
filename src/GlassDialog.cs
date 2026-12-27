@@ -101,13 +101,17 @@ namespace AbletonManager
         // is deliberately no scaling: changing Size means recomputing the children's layout on
         // every frame, and that is not animation but flicker.
         FrameAnim _enter;
+
+        /// <summary>Appear at once: the window is coming back rather than opening.</summary>
+        protected bool Instant;
+
         int _enterStart, _enterTop;
 
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             Invalidate(true);
-            StartEnterAnimation();
+            if (!Instant) StartEnterAnimation();
         }
 
         void StartEnterAnimation()
