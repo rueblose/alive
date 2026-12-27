@@ -1300,7 +1300,8 @@ namespace AbletonManager
             _statBtn.Visible = _folders.Visible = _settingsBtn.Visible = _helpBtn.Visible = !compact;
             _moreBtn.Visible = compact;
             _moreBtn.Dot = _settingsBtn.Dot;
-            _panelBtn.Visible = narrow && !Tiles && !emptySamples;
+            // At the very narrowest the search needs the place more: the panel is in the menu too.
+            _panelBtn.Visible = narrow && !Tiles && !emptySamples && ClientSize.Width >= Sc(810);
             _statBtn.SetBounds(panelX, y, icon, icon);
             _folders.SetBounds(panelX + step, y, icon, icon);
             _settingsBtn.SetBounds(panelX + step * 2, y, icon, icon);

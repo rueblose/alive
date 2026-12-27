@@ -47,14 +47,18 @@ you saved on it.
   size of the whole project folder.
 - **One row per project.** `v1`, `final` and `final 2` fold into one line; the counter at the end
   unfolds it.
-- **Filters** (`F`): date, Live version, key, number of tracks and plugins, missing files, renders.
-  **Search** with `Ctrl F`. Pick the columns you want.
+- **Filters** (`F`): date, tempo, Live version, key, number of tracks and plugins, missing files,
+  renders. What is on shows as pills above the list; keep a set of filters as a collection to get back
+  to it in one click. **Search** with `Ctrl F`. Pick the columns you want.
+- **Search everything** (`Ctrl K`): projects, plugins, samples and commands in one place.
 - **Tags and notes** (`Ctrl T`). They belong to the project folder, so they survive the day
   `final 3.als` appears. Select several sets with `Ctrl`/`Shift`+click or `Ctrl A` and
   `Ctrl T` adds or removes tags on all of them at once. Rename or merge a tag across the whole
   library from the row menu; hide projects by tag (`done`, `archive`) in Filters.
 - **To-dos in notes**: a line starting with `[ ]` is a checkbox you can tick in the details panel;
   the To-do column shows `2/5`.
+- **Undo** (`Ctrl Z`) for tags, notes, to-dos and stars.
+- Drag a project's latest render from its tile or row straight into Live.
 - New sets show up on their own, no rescan needed.
 
 <img src="docs/img/filters.png" alt="Filters" width="560">
@@ -125,9 +129,9 @@ the colour show: tempo, number of tracks, year, and so on.
 
 <img src="docs/img/settings.png" alt="Settings" width="560">
 
-`Ctrl ,` or the gear: the interface scale (75, 100 or 125% on top of the Windows one), smooth
-scrolling, transparency and the update check (all three start off), and where the plugin list comes
-from.
+`Ctrl ,` or the gear: the theme (light, dark or as in Windows), the interface scale (75, 100 or 125% on
+top of the Windows one), smooth scrolling, transparency for the dark theme and the update check (all
+three start off), and where the plugin list comes from. Everything applies at once.
 
 **Updates.** Alive goes online only when you ask: press **Check for updates**, or turn on the daily
 check and a dot on the gear will tell you about a new version. Nothing about you or your library is
@@ -159,7 +163,8 @@ Needs **.NET Framework 4.7+**, which comes with Windows 11 and with Windows 10 s
 | `F` | Filters | `Space` | Play render or sample |
 | `Shift F` | Scan folders | `Ctrl Space` | Arrangement preview |
 | `Ctrl F` | Search | `Q` | Pin set |
-| `Ctrl ,` | Settings | `Ctrl T` | Tags and notes |
+| `Ctrl K` | Search everything | `Ctrl T` | Tags and notes |
+| `Ctrl ,` | Settings | `Ctrl Z` / `Ctrl Shift Z` | Undo / redo |
 | `F11` / `Ctrl M` | Maximize / minimize | `Ctrl R` | Rescue a set |
 | `Ctrl Q` | Quit | `Ctrl E` | Export a set |
 | | | `F5` | Rescan |
