@@ -347,6 +347,10 @@ namespace AbletonManager
             Chrome.PaintBase(this, g, Surface);
             Theme.Smooth(g);
             int box = Sc(14);
+            // More above or below: said in words, the wheel does the rest.
+            string part = MaxScroll > 0 && _hot < 0 && _editing < 0
+                        ? (_scroll + 1) + "–" + (_scroll + Shown) + " of " + Items.Count : "";
+            int partW = part.Length == 0 ? 0 : TextRenderer.MeasureText(part, Theme.FBadge).Width + Sc(8);
             for (int k = 0; k < Shown; k++)
             {
                 int i = k + _scroll;
@@ -357,7 +361,7 @@ namespace AbletonManager
                                  i == _hot && !_hotCross, Theme.Bg, Theme.Dpi);
                 if (t.Done && _strike == null) _strike = new Font(Theme.FBody, Theme.FBody.Style | FontStyle.Strikeout);
                 Chrome.DrawText(g, t.Text, t.Done ? _strike : Theme.FBody,
-                                new Rectangle(Sc(20), r.Y, r.Width - Sc(20) - Sc(30), r.Height),
+                                new Rectangle(Sc(20), r.Y, r.Width - Sc(20) - Math.Max(Sc(30), k == 0 ? partW : 0), r.Height),
                                 t.Done ? Theme.TextDim : Theme.Text, Chrome.CellLeft);
                 if (i == _hot)
                 {
@@ -367,9 +371,8 @@ namespace AbletonManager
                                _hotCross ? Theme.Text : Theme.TextDim, 1.3f);
                 }
             }
-            // More above or below: said in words, the wheel does the rest.
-            if (MaxScroll > 0 && _hot < 0)
-                Chrome.DrawText(g, (_scroll + 1) + "–" + (_scroll + Shown) + " of " + Items.Count, Theme.FBadge,
+            if (partW > 0)
+                Chrome.DrawText(g, part, Theme.FBadge,
                                 new Rectangle(0, 0, Width, RowH), Theme.TextDim, Chrome.CellRight);
         }
 
