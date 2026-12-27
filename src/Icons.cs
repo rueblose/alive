@@ -18,6 +18,7 @@ namespace AbletonManager
         Star, StarFill, Plus,
         NextSet, PrevSet, NextTrack, PrevTrack, OpenPlaylist, ViewList,
         Note, Tag, Nebula, Keyboard, Calendar, HiddenBtnsOpen, HiddenBtnsClose, Wave,
+        More, SidePanel,
         // Die faces run consecutively: MainForm picks a random one as Dice1 + n.
         Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Dice = Dice3
     }
@@ -139,6 +140,25 @@ namespace AbletonManager
                     g.DrawLine(p, lx, box.Top + box.Height * 0.53f, rx, box.Top + box.Height * 0.53f);
                     g.DrawLine(p, lx, box.Top + box.Height * 0.76f,
                                   lx + (rx - lx) * 0.55f, box.Top + box.Height * 0.76f);
+                    break;
+                }
+
+                // Three dots: everything that did not fit into the toolbar.
+                case Glyph.More:
+                {
+                    float d = w * 0.17f;
+                    for (int i = -1; i <= 1; i++)
+                        g.FillEllipse(b, cx + i * w * 0.36f - d / 2f, cy - d / 2f, d, d);
+                    break;
+                }
+
+                // A window with a column on its right: shows and hides the details panel.
+                case Glyph.SidePanel:
+                {
+                    RectangleF box = new RectangleF(x + w * 0.04f, y + h * 0.12f, w * 0.92f, h * 0.76f);
+                    using (GraphicsPath gp = Theme.Round(box, w * 0.16f)) g.DrawPath(p, gp);
+                    float vx = box.Left + box.Width * 0.62f;
+                    g.DrawLine(p, vx, box.Top, vx, box.Bottom);
                     break;
                 }
 

@@ -47,6 +47,11 @@ namespace AbletonManager
         readonly IconButton _max = new IconButton();
         readonly IconButton _close = new IconButton();
 
+        // For a narrow window: the rest of the toolbar in a menu, and the details panel.
+        readonly IconButton _moreBtn = new IconButton();
+        readonly IconButton _panelBtn = new IconButton();
+        readonly IconButton _statBtn = new IconButton();
+
         readonly RowListView _list = new RowListView();
         readonly DetailPanel _detail = new DetailPanel();
         readonly PluginSummary _summary = new PluginSummary();
@@ -225,12 +230,11 @@ namespace AbletonManager
             ClientSize = new Size(Math.Min((int)(1475 * k), work.Width),
                                   Math.Min((int)(950 * k), work.Height));
 
-            // The width is not plucked from the air: at it the toolbar still fits whole — the
-            // tabs, the die, the filters with their counter, the search, the "N / N" with its
-            // reset and the panel buttons on the right. On a screen narrower than that the
-            // window takes its full width, but no wider.
-            MinimumSize = new Size(Math.Min((int)(1340 * k), work.Width),
-                                   Math.Min((int)(740 * k), work.Height));
+            // Half of an ordinary screen has to fit — that is what the window is snapped to.
+            // Below 1340 the toolbar folds its rare buttons into a menu, and below NarrowW the
+            // details panel hides as well (see LayoutAll).
+            MinimumSize = new Size(Math.Min((int)(760 * k), work.Width / 2),
+                                   Math.Min((int)(480 * k), work.Height / 2));
             BackColor = Theme.Bg;
             if (Glass.AppIcon != null) Icon = Glass.AppIcon;
             KeyPreview = true;
@@ -655,7 +659,14 @@ namespace AbletonManager
             _min.Click += delegate { WindowState = FormWindowState.Minimized; };
             _max.Click += delegate { ToggleMaximize(); };
             _close.Click += delegate { Close(); };
-            foreach (IconButton b in new IconButton[] { _folders, _settingsBtn, _helpBtn, _min, _max, _close })
+            _statBtn.Icon = Glyph.Nebula;
+            _statBtn.Click += delegate { RequestStat(); };
+            _moreBtn.Icon = Glyph.More;
+            _moreBtn.Click += delegate { ShowMoreMenu(); };
+            _panelBtn.Icon = Glyph.SidePanel;
+            _panelBtn.Click += delegate { TogglePanel(); };
+            foreach (IconButton b in new IconButton[] { _statBtn, _folders, _settingsBtn, _helpBtn,
+                                                        _moreBtn, _panelBtn, _min, _max, _close })
                 Controls.Add(b);
 
             // The new set button moved into the footer and gained a caption — getting a new
@@ -1031,8 +1042,79 @@ namespace AbletonManager
                 _filtersBtn.Count = _lens != SampleLens.All ? 1 : 0;
             // With a counter the pill is wider — and behind it stands the whole right half of
             // the panel.
-            if (_filtersBtn.Width != Math.Max(Sc(140), _filtersBtn.PreferredWidth)) LayoutAll();
+            if (_filtersBtn.Width != FiltersWidth) LayoutAll();
             _filtersBtn.Invalidate();
+        }
+
+        // ------------------------------------------------------------ a narrow window
+
+        /// <summary>Below this the toolbar no longer fits whole: the tabs, the die, the
+        /// filters, the search, the "N / N" with its reset and the buttons on the
+        /// right.</summary>
+        const int CompactW = 1340;
+
+        /// <summary>Below this the details panel would leave the list less than two thirds of
+        /// the window.</summary>
+        const int NarrowW = 1080;
+
+        bool Compact { get { return ClientSize.Width < Sc(CompactW); } }
+        bool Narrow  { get { return ClientSize.Width < Sc(NarrowW); } }
+
+        /// <summary>The details panel was asked for in a narrow window, where it is hidden by
+        /// itself.</summary>
+        bool _panelOpen;
+
+        int FiltersWidth
+        {
+            get
+            {
+                return _filtersBtn.Compact ? _filtersBtn.PreferredWidth
+                                           : Math.Max(Sc(140), _filtersBtn.PreferredWidth);
+            }
+        }
+
+        void TogglePanel()
+        {
+            _panelOpen = !_panelOpen;
+            LayoutAll();
+            Invalidate(true);
+        }
+
+        /// <summary>Something was asked to be shown in the details panel — in a narrow window
+        /// it has to come out first.</summary>
+        void RevealPanel()
+        {
+            if (!Narrow || _panelOpen) return;
+            TogglePanel();
+        }
+
+        /// <summary>The Stat button was pressed — see Program.OpenStat.</summary>
+        public event Action StatRequested;
+
+        void RequestStat() { if (StatRequested != null) StatRequested(); }
+
+        /// <summary>What did not fit into the toolbar of a narrow window.</summary>
+        void ShowMoreMenu()
+        {
+            ContextMenuStrip m = DarkMenu.Create();
+            if (Narrow && !Tiles)
+                MoreItem(m, _panelOpen ? "Hide details panel" : "Show details panel", "", TogglePanel);
+            if (SetsDomain) MoreItem(m, "Pick a random set", "", delegate { RollDiceFace(); RollRandomSet(); });
+            MoreItem(m, "Library map", "", RequestStat);
+            m.Items.Add(new ToolStripSeparator());
+            MoreItem(m, SamplesDomain ? "Sample folders…" : "Project folders…", "Shift+F",
+                     delegate { EditFolders(SamplesDomain, false); });
+            MoreItem(m, _settingsBtn.Dot ? "Settings (update available)…" : "Settings…", "Ctrl+,", ShowSettings);
+            MoreItem(m, "Keyboard shortcuts", "F1", ShowHelp);
+            m.Show(_moreBtn, new Point(0, _moreBtn.Height + Sc(6)));
+        }
+
+        static void MoreItem(ContextMenuStrip m, string text, string keys, Action run)
+        {
+            ToolStripMenuItem it = new ToolStripMenuItem(text);
+            if (keys.Length > 0) it.ShortcutKeyDisplayString = keys;
+            it.Click += delegate { run(); };
+            m.Items.Add(it);
         }
 
         /// <summary>What is shown right now is a selection rather than the whole
@@ -1103,11 +1185,29 @@ namespace AbletonManager
 
             int panelW = Sc(Theme.PanelW);
             int panelX = right - panelW;
+            bool emptySamples = SamplesDomain && !HasSampleRoots;
 
+            // Three widths. In the full one everything stands in sight. In the compact one the
+            // buttons pressed now and then go into the "…" menu. In the narrow one the details
+            // panel leaves its place to the list and comes back by its own button.
+            bool compact = Compact, narrow = Narrow;
+            bool panelShown = !Tiles && !emptySamples && (!narrow || _panelOpen);
+
+            _statBtn.Visible = _folders.Visible = _settingsBtn.Visible = _helpBtn.Visible = !compact;
+            _moreBtn.Visible = compact;
+            _moreBtn.Dot = _settingsBtn.Dot;
+            _panelBtn.Visible = narrow && !Tiles && !emptySamples;
+            _statBtn.SetBounds(panelX, y, icon, icon);
             _folders.SetBounds(panelX + step, y, icon, icon);
             _settingsBtn.SetBounds(panelX + step * 2, y, icon, icon);
             _helpBtn.SetBounds(panelX + step * 3, y, icon, icon);
+            _moreBtn.SetBounds(_min.Left - step, y, icon, icon);
+            _panelBtn.SetBounds(_moreBtn.Left - step, y, icon, icon);
 
+            // Where the search and the counter have to stop.
+            int barRight = !compact ? panelX : _panelBtn.Visible ? _panelBtn.Left : _moreBtn.Left;
+
+            _mode.Compact = narrow;
             _mode.Height = h;
             _mode.Location = new Point(left, y);
             bool setsMode = SetsDomain;
@@ -1116,26 +1216,31 @@ namespace AbletonManager
             // the player only. A set can still be created from the first tile in Recent.
             _newProject.Visible = false;
 
-            _dice.SetBounds(_mode.Right + Sc(16), y, icon, icon);
-            _dice.Visible = setsMode;
+            int gap = Sc(narrow ? 10 : 16);
+            _dice.SetBounds(_mode.Right + gap, y, icon, icon);
+            _dice.Visible = setsMode && !compact;
 
-            _filtersBtn.SetBounds(_dice.Right + Sc(16), y,
-                                  Math.Max(Sc(140), _filtersBtn.PreferredWidth), h);
+            _filtersBtn.Compact = narrow;
+            _filtersBtn.SetBounds((compact ? _mode.Right : _dice.Right) + gap, y, FiltersWidth, h);
             _filtersBtn.Visible = true;
-            int searchX = _filtersBtn.Right + Sc(15);
+            int searchX = _filtersBtn.Right + Sc(narrow ? 10 : 15);
             // The search does not climb onto the panel buttons even when the window is already
             // at its minimum (the screen is small and the minimum has run into its width) — it
             // then simply squeezes. And it gives way before the counter does: the counter keeps
             // room for a short caption with its reset button ("368 / 599", "150,212 samples"),
             // or with four tabs the counter went off into an ellipsis in the middle of a number.
+            // In a narrow window it is the other way round: a search one cannot read is no use,
+            // so the counter gets only what is left, and with nothing left it goes.
             int countMin = Sc(150);
-            int searchW = Math.Max(Sc(120), Math.Min(Sc(315), panelX - Sc(10) - searchX - Sc(12) - countMin));
+            int barRoom = barRight - Sc(10) - searchX;
+            int searchW = Math.Max(Sc(120), Math.Min(Sc(315), barRoom - Sc(12) - countMin));
+            if (narrow) searchW = Math.Max(Sc(100), barRoom < Sc(180) + countMin ? barRoom : searchW);
             _search.SetBounds(searchX, y, searchW, h);
             // The counter's strip takes the whole gap between the search and the panel buttons:
             // "368 / 599 shown" with the reset button did not fit into the former fields of 16
             // and went off into an ellipsis at an ordinary window size already.
             _rCount = new Rectangle(_search.Right + Sc(12), y,
-                                    Math.Max(0, panelX - Sc(10) - _search.Right - Sc(12)), h);
+                                    Math.Max(0, barRight - Sc(10) - _search.Right - Sc(12)), h);
             LayoutReset();
 
             // The content
@@ -1180,7 +1285,8 @@ namespace AbletonManager
                 // The new set button has been taken out of the footer, and its place is the
                 // name's place too: there is no reason to run into an invisible rectangle and
                 // cut the name off with an ellipsis.
-                int contentRight = (_newProject.Visible ? _newProject.Left : panelX - listGap) - Sc(16);
+                int contentRight = (_newProject.Visible ? _newProject.Left
+                                    : panelShown || !compact ? panelX - listGap : right) - Sc(16);
 
                 // We centre the row in the strip left under the table: below it is the window
                 // margin Sc(Pad), above it only Sc(10) to the table — a row pushed against the
@@ -1202,7 +1308,10 @@ namespace AbletonManager
                 // 3. The progress bar and the captions above it: the times at the ends of the
                 // trough,
                 //    the file name large and centred between them.
-                int seekW = Sc(348);
+                // In a narrow window the trough shortens and the name keeps some room: what
+                // stands after it is the volume, the expand button and the name itself.
+                int afterSeek = Sc(24) + trIcon + Sc(Theme.IconGap) + trIcon + Sc(16) + Sc(120);
+                int seekW = Math.Max(Sc(150), Math.Min(Sc(348), contentRight - curX - afterSeek));
                 int seekPad = Sc(4);              // the trough's internal inset in SeekSlider
                 int timeW = Sc(38);
 
@@ -1258,10 +1367,9 @@ namespace AbletonManager
 
             // The Samples tab with no folder chosen yet shows what it is for instead of an
             // empty table.
-            bool emptySamples = SamplesDomain && !HasSampleRoots;
             _home.Visible = Tiles;
             _list.Visible = !Tiles && !emptySamples;
-            _detail.Visible = !Tiles && !emptySamples;
+            _detail.Visible = panelShown;
             _samplesEmpty.Visible = emptySamples;
             if (emptySamples)
                 _samplesEmpty.SetBounds(left, top, Math.Max(Sc(200), right - left), Math.Max(Sc(80), listBottom - top));
@@ -1272,8 +1380,8 @@ namespace AbletonManager
 
             if (!Tiles)
             {
-                _list.PillRightGap = listGap;
-                _list.SetBounds(left, listTop, Math.Max(Sc(200), panelX - left),
+                _list.PillRightGap = panelShown ? listGap : 0;
+                _list.SetBounds(left, listTop, Math.Max(Sc(200), (panelShown ? panelX : right) - left),
                                 Math.Max(Sc(80), listBottom - listTop));
                 _detail.SetBounds(panelX, top, panelW, Math.Max(Sc(120), panelBottom - top));
             }
@@ -1380,6 +1488,7 @@ namespace AbletonManager
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            AllowSnapping();
             Glass.Apply(this);
         }
 
@@ -1409,14 +1518,12 @@ namespace AbletonManager
         /// We do not take WS_SYSMENU with it: that one would hand the borderless window Alt+Space
         /// and Windows' own Move/Size menu, which has nothing to do with this chrome.
         ///
-        /// WS_THICKFRAME is not here either, and that one was tried. It is what the shell reads
-        /// to decide whether a window may be snapped — Win+arrows, dragging to the edge of the
-        /// screen — and adding it does turn the snapping on. It cannot be honoured: MinimumSize
-        /// below is 1340 points wide, and half of a 2048-point screen is 1024. Windows offers a
-        /// snap the window is unable to take, and falls back on nonsense — measured, Win+Up
-        /// moved the window to the neighbouring monitor instead of maximising it, while without
-        /// the style Win+arrows do nothing at all. Nothing is the better of the two. Snapping
-        /// becomes possible only if that minimum width goes, and it is there for a reason.
+        /// WS_THICKFRAME and WS_MAXIMIZEBOX are what the shell reads to decide whether a window
+        /// may be snapped — Win+arrows, dragging to the edge of the screen. The frame itself is
+        /// never seen: WM_NCCALCSIZE below gives its whole width to the client area. It only
+        /// works because the window fits half a screen (see MinimumSize): while the minimum was
+        /// 1340 points, Windows offered a snap the window could not take, and Win+Up moved it
+        /// to the neighbouring monitor.
         /// </summary>
         protected override CreateParams CreateParams
         {
@@ -1429,6 +1536,35 @@ namespace AbletonManager
             }
         }
 
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
+
+        /// <summary>
+        /// The two snapping styles are put on the finished window and not into CreateParams:
+        /// WinForms works a window's size out of its client size by the styles it finds there,
+        /// and with a sizing frame among them the window came back from maximized 14 pixels
+        /// larger each time.
+        /// </summary>
+        void AllowSnapping()
+        {
+            const int GWL_STYLE = -16;
+            const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
+            try
+            {
+                SetWindowLong(Handle, GWL_STYLE,
+                              GetWindowLong(Handle, GWL_STYLE) | WS_MAXIMIZEBOX | WS_THICKFRAME);
+                SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
+                             SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+            catch { }
+        }
+
+        const int WS_MAXIMIZEBOX   = 0x00010000;
+        const int WS_THICKFRAME    = 0x00040000;
+        const int WM_NCCALCSIZE    = 0x0083;
+        const int WM_NCACTIVATE    = 0x0086;
         const int WM_GETMINMAXINFO = 0x0024;
         const int WM_NCHITTEST     = 0x0084;
         const int WM_ENTERSIZEMOVE = 0x0231;
@@ -1450,6 +1586,18 @@ namespace AbletonManager
         {
             // A click outside an open modal window — this is where the system sound comes from.
             if (Chrome.SwallowBlockedClick(ref m)) return;
+
+            // The sizing frame takes no room: the client area is the whole window. An untouched
+            // rectangle and a zero answer is exactly how that is said.
+            if (m.Msg == WM_NCCALCSIZE && m.WParam != IntPtr.Zero)
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
+            // -1 — change the state, but do not draw the frame: Windows would paint a grey one
+            // over the edges of our client area every time the window gains or loses focus.
+            if (m.Msg == WM_NCACTIVATE) m.LParam = (IntPtr)(-1);
 
             // The empty toolbar strip is a caption to Windows (see WM_NCHITTEST below), so a
             // press there never reaches OnMouseDown — it stops a sample all the same.
@@ -2732,6 +2880,7 @@ namespace AbletonManager
             // version has to show the version rather than silently do nothing.
             RowData sel = _list.Selected;
             if (sel == null || !ReferenceEquals(sel.Tag, set)) _detail.Show(set);
+            RevealPanel();
         }
 
         /// <summary>A click on a plugin in a set's "Plugins" list — the reverse jump, to the

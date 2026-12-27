@@ -82,7 +82,7 @@ namespace Alive
             try
             {
                 MainForm main = new MainForm();
-                AttachStat(main);
+                main.StatRequested += delegate { OpenStat(main); };
                 main.OpenPaths(args);      // queued until the catalog is on its feet
                 Application.Run(main);
             }
@@ -94,41 +94,11 @@ namespace Alive
         static Form _stat;
 
         /// <summary>
-        /// The "Stat" button in the toolbar — a point cloud over the whole library (nebula\):
-        /// every project is a dot, and six of its properties carry six values of the set.
-        ///
-        /// It belongs there: this is a view of the entire catalog, exactly like the search and
-        /// the filters next to it.
-        ///
-        /// LayoutAll places its own controls, and between the search field and the panel on the
-        /// right lies the strip holding the "N shown" counter — the counter is pushed against
-        /// its left edge, so the right edge is free at any window width. We compute it from the
-        /// same Theme.Pad and Theme.PanelW that LayoutAll uses, so the button travels with it.
+        /// Stat — a point cloud over the whole library (nebula\): every project is a dot, and
+        /// six of its properties carry six values of the set. The button for it stands in the
+        /// main window's toolbar, which only says that it was pressed: the catalog does not
+        /// know about nebula\.
         /// </summary>
-        static void AttachStat(Form main)
-        {
-            IconButton stat = new IconButton();
-            stat.Icon = Glyph.Nebula;
-            stat.Click += delegate { OpenStat(main); };
-            main.Controls.Add(stat);
-            stat.BringToFront();
-
-            EventHandler place = delegate
-            {
-                float k = Theme.Dpi;
-                int pad = (int)Math.Round(Theme.Pad * k);
-                int icon = (int)Math.Round(Theme.IconSize * k);
-                int panelW = (int)Math.Round(Theme.PanelW * k);
-                int panelX = main.ClientSize.Width - pad - panelW;
-
-                stat.SetBounds(panelX, pad, icon, icon);
-                stat.BringToFront();
-            };
-
-            main.Resize += place;
-            main.Shown += delegate { place(main, EventArgs.Empty); };
-        }
-
         static void OpenStat(Form owner)
         {
             if (_stat != null && !_stat.IsDisposed)

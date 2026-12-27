@@ -657,8 +657,19 @@ namespace AbletonManager
     {
         public int Count;
 
+        /// <summary>Only the glyph (and the number, if there is one) — for a narrow
+        /// window.</summary>
+        public bool Compact;
+
         /// <summary>The caption with the counter — it also sets the pill width.</summary>
-        string Label { get { return Count > 0 ? Text + " · " + Count : Text; } }
+        string Label
+        {
+            get
+            {
+                if (Compact) return Count > 0 ? Count.ToString() : "";
+                return Count > 0 ? Text + " · " + Count : Text;
+            }
+        }
 
         /// <summary>
         /// The width for the current caption. A fixed 140 pixels was exactly enough for
@@ -666,7 +677,11 @@ namespace AbletonManager
         /// </summary>
         public int PreferredWidth
         {
-            get { return Sc(15) + Sc(17) + Sc(8) + TextRenderer.MeasureText(Label, Font).Width + Sc(16); }
+            get
+            {
+                if (Compact && Count == 0) return Sc(Theme.ControlH);
+                return Sc(15) + Sc(17) + Sc(8) + TextRenderer.MeasureText(Label, Font).Width + Sc(Compact ? 12 : 16);
+            }
         }
 
         protected override float PillRadius { get { return Height / 2f; } }
@@ -700,8 +715,9 @@ namespace AbletonManager
 
             float box = Sc(17);
             Color iconColor = Theme.Interpolate(Theme.TextDim, Theme.Light, HoverFactor);
+            float ix = Compact && Count == 0 ? (Width - box) / 2f : Sc(15);
             Icons.Draw(g, Glyph.Filters,
-                       new RectangleF(Sc(15), (Height - box) / 2f, box, box), iconColor, 1.5f);
+                       new RectangleF(ix, (Height - box) / 2f, box, box), iconColor, 1.5f);
 
             Color textColor = Theme.Interpolate(Theme.TextDim, Theme.Text, HoverFactor);
             Chrome.DrawText(g, Label, Font,
@@ -1109,8 +1125,29 @@ namespace AbletonManager
         public void SetItems(params string[] items)
         {
             _items = items;
+            Measure();
+        }
+
+        bool _compact;
+
+        /// <summary>Less air around the captions — for a narrow window.</summary>
+        public bool Compact
+        {
+            get { return _compact; }
+            set { if (_compact == value) return; _compact = value; Measure(); }
+        }
+
+        void Measure()
+        {
             int w = 0;
-            foreach (string s in items) w += Math.Max(Sc(60), TextRenderer.MeasureText(s, Font).Width + Sc(36));
+            foreach (string s in _items)
+            {
+                int one = TextRenderer.MeasureText(s, Font).Width + Sc(_compact ? 12 : 36);
+                // The segments are of one width. With the usual air the sum of the captions is
+                // enough for that; squeezed, the longest one has to set it for all.
+                if (_compact) w = Math.Max(w, one * _items.Length);
+                else w += Math.Max(Sc(60), one);
+            }
             Width = w;
             Invalidate();
         }

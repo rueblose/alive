@@ -72,6 +72,23 @@ namespace AbletonManager
             int capW = TextRenderer.MeasureText(_caption, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             x += capW + Sc(12);
             int by = (H - ButtonH) / 2;
+
+            // On a narrow list the last buttons go rather than run past the edge: the same
+            // actions are in the right-click menu. The cross stays — it is the way out.
+            int room = area.Width - Sc(24) - x - Inner - ButtonH - Sc(6);
+            for (int i = 0; i < _items.Count; i++)
+            {
+                Item it = _items[i];
+                if (it.Close) continue;
+                int need = TextRenderer.MeasureText(it.Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width
+                         + ButtonPad * 2 + Sc(2);
+                room -= need;
+                if (room >= 0) continue;
+                for (int j = _items.Count - 1; j >= i; j--)
+                    if (!_items[j].Close) _items.RemoveAt(j);
+                break;
+            }
+
             foreach (Item it in _items)
             {
                 int w = it.Close

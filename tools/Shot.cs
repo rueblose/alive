@@ -89,7 +89,89 @@ namespace AliveTools
         /// DBLCLK, UP. The second press arrives as its own message, not as a second DOWN, and
         /// a control that miscounts it can only be caught by sending the genuine sequence.
         /// </summary>
-        enum Kind { Left, Right, Double, Text, Drag }
+        enum Kind { Left, Right, Double, Text, Drag, Hover, Key }
+
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] state);
+        [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] state);
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+        const uint WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct GUIINFO
+        {
+            public int Size, Flags;
+            public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+            public RECT CaretRect;
+        }
+        [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUIINFO info);
+
+        /// <summary>
+        /// A key, with modifiers — "Ctrl+K", "Down", "F1". The modifiers are put into the
+        /// program's own key state (its input queue is shared for the moment), not into the
+        /// real keyboard: whoever sits at the machine notices nothing.
+        /// </summary>
+        static void PressKey(IntPtr window, string chord)
+        {
+            uint pid, tid = GetWindowThreadProcessId(window, out pid), me = GetCurrentThreadId();
+            string[] parts = chord.Split('+');
+            byte vk = (byte)(ConsoleKey)Enum.Parse(typeof(ConsoleKey), parts[parts.Length - 1], true);
+
+            GUIINFO gi = new GUIINFO();
+            gi.Size = Marshal.SizeOf(typeof(GUIINFO));
+            IntPtr target = GetGUIThreadInfo(tid, ref gi) && gi.Focus != IntPtr.Zero ? gi.Focus : window;
+
+            AttachThreadInput(me, tid, true);
+            byte[] old = new byte[256], now;
+            GetKeyboardState(old);
+            now = (byte[])old.Clone();
+            for (int i = 0; i < parts.Length - 1; i++)
+            {
+                string m = parts[i].ToLowerInvariant();
+                now[m == "ctrl" ? 0x11 : m == "shift" ? 0x10 : 0x12] = 0x80;
+            }
+            SetKeyboardState(now);
+            IntPtr down = (IntPtr)(1 | (int)(MapVirtualKey(vk, 0) << 16));
+            PostMessage(target, WM_KEYDOWN, (IntPtr)vk, down);
+            Thread.Sleep(150);
+            PostMessage(target, WM_KEYUP, (IntPtr)vk, down);
+            Thread.Sleep(50);
+            SetKeyboardState(old);
+            AttachThreadInput(me, tid, false);
+            Console.WriteLine("pressed " + chord + " -> hwnd " + target.ToInt64());
+        }
+
+        /// <summary>Every other visible window of the program over the main one's picture — a
+        /// menu, a tooltip — where it stands on the screen, the topmost last.</summary>
+        static void DrawPopups(IntPtr main, Graphics g, RECT at)
+        {
+            uint pid;
+            GetWindowThreadProcessId(main, out pid);
+            List<IntPtr> found = new List<IntPtr>();
+            EnumWindows(delegate(IntPtr h, IntPtr param)
+            {
+                uint p;
+                GetWindowThreadProcessId(h, out p);
+                if (p == pid && h != main && IsWindowVisible(h)) found.Insert(0, h);
+                return true;
+            }, IntPtr.Zero);
+            foreach (IntPtr h in found)
+            {
+                RECT r;
+                if (!GetWindowRect(h, out r) || r.Right <= r.Left || r.Bottom <= r.Top) continue;
+                using (Bitmap b = new Bitmap(r.Right - r.Left, r.Bottom - r.Top))
+                {
+                    using (Graphics bg = Graphics.FromImage(b))
+                    {
+                        IntPtr hdc = bg.GetHdc();
+                        try { PrintWindow(h, hdc, 2); }
+                        finally { bg.ReleaseHdc(hdc); }
+                    }
+                    g.DrawImage(b, r.Left - at.Left, r.Top - at.Top);
+                }
+            }
+        }
 
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr param);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
@@ -230,7 +312,7 @@ namespace AliveTools
         {
             if (args.Length < 2)
             {
-                Console.WriteLine("usage: Shot.exe <exe> <out.png> [--wait S] [--size W,H] [--click X,Y] [--rclick X,Y] [--dbl X,Y] [--drag X1,Y1,X2,Y2] [--settext TEXT] [args...]");
+                Console.WriteLine("usage: Shot.exe <exe> <out.png> [--wait S] [--size W,H] [--click X,Y] [--rclick X,Y] [--dbl X,Y] [--drag X1,Y1,X2,Y2] [--hover X,Y] [--key CHORD] [--settext TEXT] [--popups] [args...]");
                 return 2;
             }
 
@@ -245,6 +327,7 @@ namespace AliveTools
             List<Point> ends = new List<Point>();       // where a drag lets go; empty for the rest
             Size size = Size.Empty;
             int settle = 6000;
+            bool popups = false;
 
             for (int i = 2; i < args.Length; i++)
             {
@@ -270,6 +353,27 @@ namespace AliveTools
                     kinds.Add(Kind.Drag);
                     texts.Add(null);
                     ends.Add(new Point(int.Parse(q[2]), int.Parse(q[3])));
+                    continue;
+                }
+                // --popups - draw the program's menus and tooltips over the window's picture
+                if (args[i] == "--popups") { popups = true; continue; }
+                // --hover X,Y - move the mouse there and leave it for a second
+                if (args[i] == "--hover" && i + 1 < args.Length)
+                {
+                    string[] xy = args[++i].Split(',');
+                    clicks.Add(new Point(int.Parse(xy[0]), int.Parse(xy[1])));
+                    kinds.Add(Kind.Hover);
+                    texts.Add(null);
+                    ends.Add(Point.Empty);
+                    continue;
+                }
+                // --key CHORD - press Ctrl+K, Down, F1...
+                if (args[i] == "--key" && i + 1 < args.Length)
+                {
+                    clicks.Add(Point.Empty);
+                    kinds.Add(Kind.Key);
+                    texts.Add(args[++i]);
+                    ends.Add(Point.Empty);
                     continue;
                 }
                 // --settext TEXT - put TEXT into the window's text field, in order with the clicks
@@ -336,13 +440,22 @@ namespace AliveTools
 
                 for (int i = 0; i < clicks.Count; i++)
                 {
-                    if (kinds[i] == Kind.Text) SetText(hwnd, texts[i]);
+                    IntPtr over = ModalOf(p, hwnd);
+                    if (kinds[i] == Kind.Text) SetText(over != IntPtr.Zero ? over : hwnd, texts[i]);
+                    else if (kinds[i] == Kind.Key) PressKey(over != IntPtr.Zero ? over : hwnd, texts[i]);
+                    else if (kinds[i] == Kind.Hover)
+                    {
+                        POINT at;
+                        IntPtr t = TargetAt(hwnd, clicks[i].X, clicks[i].Y, out at);
+                        PostMessage(t, WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)((at.Y << 16) | (at.X & 0xFFFF)));
+                        Thread.Sleep(300);
+                    }
                     else if (kinds[i] == Kind.Drag) Drag(hwnd, clicks[i], ends[i]);
                     else Click(hwnd, clicks[i].X, clicks[i].Y, kinds[i]);
                     Thread.Sleep(900);      // the window gets time to rebuild the list
                 }
 
-                if (clicks.Count > 0)
+                if (clicks.Count > 0 && !popups)
                 {
                     IntPtr modal = ModalOf(p, hwnd);
                     if (modal != IntPtr.Zero)
@@ -366,6 +479,7 @@ namespace AliveTools
                         try { ok = PrintWindow(hwnd, hdc, 2); }
                         finally { g.ReleaseHdc(hdc); }
                         if (!ok) { Console.WriteLine("PrintWindow failed"); return 1; }
+                        if (popups) DrawPopups(hwnd, g, r);
                     }
                     bmp.Save(png, ImageFormat.Png);
                 }
