@@ -34,12 +34,9 @@ namespace AbletonManager
             catch { return false; }
         }
 
-        /// <summary>
-        /// The glass goes with the dark theme only. GDI writes text with no alpha, and over
-        /// acrylic DWM adds it to what is behind: light letters stay light, dark ones vanish —
-        /// the typing fields among them, which Windows draws itself.
-        /// </summary>
-        static bool WantsGlass(Settings s) { return !s.DisableGlass && Glass.Supported() && WantsDark(s); }
+        /// <summary>The glass goes with both themes; on the light one the letters are drawn in
+        /// their own way, see GlassText.</summary>
+        static bool WantsGlass(Settings s) { return !s.DisableGlass && Glass.Supported(); }
 
         /// <summary>What is on the screen is already what the settings ask for.</summary>
         public static bool Matches(Settings s)

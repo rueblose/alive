@@ -56,7 +56,7 @@ namespace AbletonManager
             LightTop       = Rgb(dark ? 0xF2F2F4 : 0x48484D);
             LightPressed   = Rgb(dark ? 0x9E9EA2 : 0x111113);
             Text           = Rgb(dark ? 0xE9E9EB : 0x1D1D20);
-            TextDim        = Rgb(!dark ? 0x717177 : Glass.Enabled ? 0x919196 : 0x6B6B6D);
+            TextDim        = Rgb(!dark ? (Glass.Enabled ? 0x5A5A60 : 0x717177) : Glass.Enabled ? 0x919196 : 0x6B6B6D);
             OnLight        = Rgb(dark ? 0x1B1B1D : 0xF7F7F9);
             Green          = Rgb(dark ? 0x61E170 : 0x1F9A3C);
             Red            = Rgb(dark ? 0xE16161 : 0xD03A3A);
@@ -135,6 +135,19 @@ namespace AbletonManager
         public static Color SolidPressed { get { return SurfacePressed; } }
 
         /// <summary>
+        /// The fill of a card or a pill on glass, by the same scale from rest to pressed. On
+        /// dark it is the window's own tone, denser and denser. On light that would be grey on
+        /// grey: there a card is white, as it is without glass, and even at rest dense enough to
+        /// tell it from the window. Below the resting state it still fades out to nothing.
+        /// </summary>
+        public static Color GlassFill(int alpha)
+        {
+            if (Dark) return Color.FromArgb(alpha, Bg);
+            int a = alpha >= GlassAlpha ? 0x50 + alpha * 95 / 100 : 0x5E * alpha / GlassAlpha;
+            return Color.FromArgb(Math.Max(0, Math.Min(255, a)), Surface);
+        }
+
+        /// <summary>
         /// What the detail panel's card is filled with — the same formula as in
         /// DetailPanel.PaintCard (PaintGlassSurface with GlassAlpha): on glass an almost
         /// transparent dark tone, without glass a solid Surface. A control lying on the card
@@ -144,14 +157,14 @@ namespace AbletonManager
         /// </summary>
         public static Color CardFill
         {
-            get { return Glass.Enabled ? Color.FromArgb(GlassAlpha, Bg) : Surface; }
+            get { return Glass.Enabled ? GlassFill(GlassAlpha) : Surface; }
         }
 
         /// <summary>The same for a card drawn at rest with GlassSurfaceAlpha — the blocks of the
         /// overview. A shade denser than the panel's.</summary>
         public static Color QuietCardFill
         {
-            get { return Glass.Enabled ? Color.FromArgb(GlassSurfaceAlpha, Bg) : Surface; }
+            get { return Glass.Enabled ? GlassFill(GlassSurfaceAlpha) : Surface; }
         }
 
         // The degree of "filling" in glass cards and buttons (see PaintGlassSurface) —
@@ -471,7 +484,7 @@ namespace AbletonManager
         public static void PaintGlassSurface(Control owner, Graphics g, RectangleF r, float radius, int fillAlpha)
         {
             bool blurred = IsBlurred(owner);
-            Color fill = blurred ? Color.FromArgb(fillAlpha, Bg) : Surface;
+            Color fill = blurred ? GlassFill(fillAlpha) : Surface;
             CompositingMode old = g.CompositingMode;
             if (blurred) g.CompositingMode = CompositingMode.SourceCopy;
             FillRound(g, r, radius, fill);

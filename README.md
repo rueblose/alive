@@ -138,7 +138,7 @@ the colour show: tempo, number of tracks, year, and so on.
 <img src="docs/img/settings.png" alt="Settings" width="560">
 
 `Ctrl ,` or the gear: the theme (light, dark or as in Windows), the interface scale (75, 100 or 125% on
-top of the Windows one), smooth scrolling, transparency for the dark theme and the update check (all
+top of the Windows one), smooth scrolling, transparency and the update check (all
 three start off), hints under the cursor (on), and where the plugin list comes from. Everything applies at once.
 
 **Updates.** Alive goes online only when you ask: press **Check for updates**, or turn on the daily

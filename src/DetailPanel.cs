@@ -1223,9 +1223,9 @@ namespace AbletonManager
                     Rectangle b = new Rectangle(Pad, y + (Math.Min(rowH, Sc(22)) - box) / 2, box, box);
                     Chrome.PaintTick(g, b, t.Done, hot, Theme.Surface, Theme.Dpi);
                     int ty = y + Math.Max(0, (Sc(22) - TextRenderer.MeasureText(g, "Ag", Theme.FLabel).Height) / 2);
-                    TextRenderer.DrawText(g, t.Text, t.Done ? StrikeFont() : Theme.FLabel,
-                                          new Rectangle(textX, ty, textW, th),
-                                          t.Done ? Theme.TextDim : Theme.Text, Chrome.Wrap);
+                    Chrome.DrawText(g, t.Text, t.Done ? StrikeFont() : Theme.FLabel,
+                                    new Rectangle(textX, ty, textW, th),
+                                    t.Done ? Theme.TextDim : Theme.Text, Chrome.Wrap);
                 }
                 _taskRects.Add(new Rectangle(Pad - Sc(4), y, w + Sc(4), rowH));
                 _tasks.Add(t);
@@ -1854,8 +1854,8 @@ namespace AbletonManager
             int line = TextRenderer.MeasureText(g, "Ag", Theme.FTitle).Height;
             int top = y + (titleH - line) / 2;
             int h = Math.Min(line * 2, TextRenderer.MeasureText(g, name, Theme.FTitle, new Size(nw, int.MaxValue), Chrome.Wrap).Height);
-            TextRenderer.DrawText(g, name, Theme.FTitle, new Rectangle(Pad, top, nw, h), Theme.Text,
-                                  Chrome.Wrap | TextFormatFlags.EndEllipsis);
+            Chrome.DrawText(g, name, Theme.FTitle, new Rectangle(Pad, top, nw, h), Theme.Text,
+                            Chrome.Wrap | TextFormatFlags.EndEllipsis);
             return top + h + (titleH - line) / 2;
         }
 
@@ -1973,7 +1973,7 @@ namespace AbletonManager
         {
             if (string.IsNullOrEmpty(text)) return y;
             int h = TextRenderer.MeasureText(g, text, f, new Size(w, int.MaxValue), Chrome.Wrap).Height;
-            if (!Below(y + h)) TextRenderer.DrawText(g, text, f, new Rectangle(x, y, w, h), c, Chrome.Wrap);
+            if (!Below(y + h)) Chrome.DrawText(g, text, f, new Rectangle(x, y, w, h), c, Chrome.Wrap);
             return y + h;
         }
 

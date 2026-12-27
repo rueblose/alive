@@ -256,7 +256,8 @@ namespace AbletonManager
         public static void DrawText(Graphics g, string text, Font font, Rectangle rect, Color color,
                                     TextFormatFlags flags)
         {
-            TextRenderer.DrawText(g, text, font, rect, color, flags);
+            if (GlassText.Needed) GlassText.Draw(g, text, font, rect, color, flags);
+            else TextRenderer.DrawText(g, text, font, rect, color, flags);
         }
 
         /// <summary>

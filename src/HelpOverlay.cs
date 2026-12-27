@@ -61,6 +61,11 @@ namespace AbletonManager
         void Snap(Form owner)
         {
             if (_shot != null) { _shot.Dispose(); _shot = null; }
+            // The snapshot loses the window's alpha, and glass without it is nearly black. Under
+            // the dark theme that is only more dimming; the light one is taken as it looks
+            // without glass.
+            bool glass = Glass.Enabled;
+            if (!Theme.Dark) Glass.Enabled = false;
             try
             {
                 Rectangle r = owner.ClientRectangle;
@@ -70,6 +75,7 @@ namespace AbletonManager
                 _shot = b;
             }
             catch { /* no luck - we show the picture whole */ }
+            finally { Glass.Enabled = glass; }
         }
 
         public void Close()
@@ -351,8 +357,8 @@ namespace AbletonManager
                         {
                             int h = Wrap(g, it.Text, Theme.FLabel, w);
                             if (draw)
-                                TextRenderer.DrawText(g, it.Text, Theme.FLabel,
-                                                      new Rectangle(x, y, w, h), Theme.TextDim, Chrome.Wrap | Clip);
+                                Chrome.DrawText(g, it.Text, Theme.FLabel,
+                                                new Rectangle(x, y, w, h), Theme.TextDim, Chrome.Wrap | Clip);
                             y += h + Sc(14);
                             break;
                         }
@@ -371,8 +377,8 @@ namespace AbletonManager
                                                     new Rectangle(x, y, keyW, LineH(Theme.FLabel)),
                                                     Theme.Text, Line1 | Clip);
                                 }
-                                TextRenderer.DrawText(g, it.Text, Theme.FLabel,
-                                                      new Rectangle(textX, y, textW, h), Theme.TextDim, Chrome.Wrap | Clip);
+                                Chrome.DrawText(g, it.Text, Theme.FLabel,
+                                                new Rectangle(textX, y, textW, h), Theme.TextDim, Chrome.Wrap | Clip);
                             }
                             y += Math.Max(h, Sc(20)) + Sc(9);
                             break;

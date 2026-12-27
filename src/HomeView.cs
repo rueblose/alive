@@ -2254,7 +2254,7 @@ namespace AbletonManager
             // What the words of the tile lie on — see PaintGlassSurface: an opaque window gets a
             // solid card from the first frame. GDI text ignores alpha, so fading text is mixed
             // with this instead.
-            Color under = Theme.IsBlurred(this) ? Theme.Bg : Theme.Surface;
+            Color under = Theme.IsBlurred(this) && Theme.Dark ? Theme.Bg : Theme.Surface;
 
             // Hover lights up the contour: on glass the fill barely changes, and without this
             // the card did not respond to the cursor at all.

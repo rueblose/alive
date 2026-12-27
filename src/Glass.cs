@@ -95,8 +95,12 @@ namespace AbletonManager
         /// neutral, text stays grey even over bright wallpaper; dimming through the window
         /// background's density instead makes the blur disappear before the text stops going
         /// pink. The bytes are AABBGGRR.
+        ///
+        /// On light the letters carry their own alpha (GlassText), so the layer may be thinner.
+        /// Not by much: a dark wallpaper dims it, and the grey captions have to be read on what
+        /// is left.
         /// </summary>
-        public static int AccentTint = unchecked((int)0xf01D1B1B);
+        public static int AccentTint { get { return unchecked((int)(Theme.Dark ? 0xf01D1B1B : 0xd8F6F4F4)); } }
 
         /// <summary>Whether the system can do acrylic at all — unlike Enabled, this is about
         /// the OS rather than the user's choice. The settings window needs it: where glass
