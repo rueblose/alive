@@ -134,7 +134,8 @@ namespace AbletonManager
         {
             _add.CommitPending();
             _remove.CommitPending();
-            ChangedCount = ProjectMeta.EditTags(_dirs, _add.Tags, _remove.Tags);
+            Undo.Do("tags on " + Chrome.Plural(_dirs.Count, "project"),
+                    delegate { ChangedCount = ProjectMeta.EditTags(_dirs, _add.Tags, _remove.Tags); });
             DialogResult = DialogResult.OK;
             Close();
         }

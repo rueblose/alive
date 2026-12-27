@@ -26,7 +26,6 @@ namespace AbletonManager
             new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
         string _picked;
         string _done = "";
-        bool _armedDelete;
 
         /// <summary>Whether anything was renamed or deleted — the main window rebuilds its
         /// list then.</summary>
@@ -52,7 +51,7 @@ namespace AbletonManager
             Controls.Add(_all);
 
             _name.Cue = "pick a tag above";
-            _name.Box.TextChanged += delegate { _armedDelete = false; UpdateButtons(); };
+            _name.Box.TextChanged += delegate { UpdateButtons(); };
             _name.Box.KeyDown += delegate (object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { DoRename(); e.Handled = e.SuppressKeyPress = true; }
@@ -123,7 +122,7 @@ namespace AbletonManager
             _rename.Text = picked && Existing(name) != null ? "Merge" : "Rename";
             _rename.FitToText(20);
             _rename.Enabled = picked && name.Length > 0 && name != _picked;
-            _delete.Text = _armedDelete ? "Click again to remove" : "Remove everywhere";
+            _delete.Text = "Remove everywhere";
             _delete.FitToText(12);
             _delete.Enabled = picked;
             _delete.Visible = picked;
@@ -136,10 +135,13 @@ namespace AbletonManager
             string name = _name.Box.Text.Trim().Replace(",", " ").Trim();
             if (name.Length == 0 || name == _picked) return;
             string into = Existing(name);
-            int n = ProjectMeta.RenameTag(_picked, into ?? name);
+            int n = 0;
+            Undo.Do(into != null ? "merging tags" : "renaming a tag", _picked, into ?? name,
+                    delegate { n = ProjectMeta.RenameTag(_picked, into ?? name); });
             if (n > 0)
             {
                 AnyChange = true;
+                _undoable++;
                 Renames.Add(new KeyValuePair<string, string>(_picked, into ?? name));
             }
             _done = (into != null ? "Merged into “" + into + "”" : "Renamed to “" + name + "”")
@@ -150,22 +152,44 @@ namespace AbletonManager
         void DoDelete()
         {
             if (_picked == null) return;
-            // Two presses: this takes a tag off every project at once, and there is no undo.
-            if (!_armedDelete) { _armedDelete = true; UpdateButtons(); return; }
-            int n = ProjectMeta.EditTags(ProjectMeta.AllDirs(), null, new[] { _picked });
+            // One press: it used to take two, while there was no way back. Now there is Ctrl+Z.
+            int n = 0;
+            Undo.Do("removing a tag", delegate { n = ProjectMeta.EditTags(ProjectMeta.AllDirs(), null, new[] { _picked }); });
             if (n > 0)
             {
                 AnyChange = true;
+                _undoable++;
                 Renames.Add(new KeyValuePair<string, string>(_picked, null));
             }
-            _done = "“" + _picked + "” removed from " + n + (n == 1 ? " project" : " projects");
+            _done = "“" + _picked + "” removed from " + n + (n == 1 ? " project" : " projects") + ". Ctrl+Z brings it back";
             AfterChange();
         }
+
+        /// <summary>Ctrl+Z here takes back what was just done to the tags — while the name
+        /// field is empty: with text in it the key is the field's own.</summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.Z) && _name.Box.Text.Length == 0 && _undoable > 0)
+            {
+                string what = Undo.Back(delegate (string from, string to)
+                    { Renames.Add(new KeyValuePair<string, string>(from, to)); });
+                if (what != null)
+                {
+                    _undoable--;
+                    AnyChange = true;
+                    _done = "Undone: " + what;
+                    AfterChange();
+                }
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        int _undoable;      // steps made in this window: older ones are not this list's business
 
         void AfterChange()
         {
             _picked = null;
-            _armedDelete = false;
             _name.Box.Text = "";
             Reload();
             UpdateButtons();

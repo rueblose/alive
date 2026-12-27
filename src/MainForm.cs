@@ -1871,6 +1871,14 @@ namespace AbletonManager
             }
             if (keyData == Keys.Down && _search.Box.Focused) { IntoResults(); return true; }
 
+            // In a search field with text in it the key belongs to the text.
+            if (!_search.Box.Focused || _search.Box.Text.Length == 0)
+            {
+                if (keyData == (Keys.Control | Keys.Z)) { UndoEdit(true); return true; }
+                if (keyData == (Keys.Control | Keys.Shift | Keys.Z) || keyData == (Keys.Control | Keys.Y))
+                { UndoEdit(false); return true; }
+            }
+
             if (keyData == (Keys.Control | Keys.D1) || keyData == (Keys.Control | Keys.NumPad1))
             {
                 _mode.SelectedIndex = ModeHome;
@@ -3561,9 +3569,9 @@ namespace AbletonManager
                 RestoreSelectedPaths(paths, curPath);
                 _list.ScrollOffset = scroll;
                 _list.ScrollOffsetX = scrollX;
-                _toast.Post(d.ChangedCount == 0 ? "Tags unchanged"
-                            : "Tags updated on " + d.ChangedCount + (d.ChangedCount == 1 ? " project" : " projects"),
-                            2200);
+                Notify(d.ChangedCount == 0 ? "Tags unchanged"
+                            : "Tags updated on " + d.ChangedCount + (d.ChangedCount == 1 ? " project" : " projects")
+                              + ". Ctrl+Z to undo");
             }
         }
 
@@ -3711,8 +3719,11 @@ namespace AbletonManager
         void SetPinnedBulk(List<SetEntry> sets, bool pinned)
         {
             HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (SetEntry s in sets)
-                if (done.Add(s.Path) && HomeStore.IsPinned(s.Path) != pinned) HomeStore.TogglePin(s.Path);
+            Undo.Do("stars", delegate
+            {
+                foreach (SetEntry s in sets)
+                    if (done.Add(s.Path) && HomeStore.IsPinned(s.Path) != pinned) HomeStore.TogglePin(s.Path);
+            });
             MetaSync.PinsShown();
             RefreshPins();
         }
@@ -3902,10 +3913,31 @@ namespace AbletonManager
         void TogglePinAndRefresh(SetEntry s)
         {
             if (s == null) return;
-            HomeStore.TogglePin(s.Path);
+            Undo.Do("star", delegate { HomeStore.TogglePin(s.Path); });
             MetaSync.PinsShown();
             RefreshPins();
             if (_home.Visible) _home.RebuildTransition();
+        }
+
+        /// <summary>
+        /// Ctrl+Z and Ctrl+Shift+Z: tags, notes, to-dos and stars back as they were, and on
+        /// again. The list stays where it is — the selection and the scroll with it.
+        /// </summary>
+        void UndoEdit(bool back)
+        {
+            Action<string, string> renamed = delegate (string from, string to)
+            {
+                RenameInList(_filter.Tags, from, to);
+                RenameInList(_filter.HiddenTags, from, to);
+            };
+            string what = back ? Undo.Back(renamed) : Undo.Forward(renamed);
+            if (what == null) { Notify(back ? "Nothing to undo" : "Nothing to redo"); return; }
+
+            MetaSync.PinsShown();
+            RememberHiddenTags();
+            RefillPreservingView();
+            _detail.Invalidate();
+            Notify((back ? "Undone: " : "Redone: ") + what);
         }
 
         /// <summary>The stars of the rows on the list again, in place.</summary>

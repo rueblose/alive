@@ -819,7 +819,9 @@ namespace AbletonManager
                 if (_linkHot && RevealRequested != null) { RevealRequested(); return; }
                 if (_taskHot >= 0 && _taskHot < _taskLines.Count && _set != null)
                 {
-                    ProjectMeta.ToggleTask(_set.ProjectDir, _taskLines[_taskHot]);
+                    string dir = _set.ProjectDir;
+                    int line = _taskLines[_taskHot];
+                    Undo.Do("to-do", delegate { ProjectMeta.ToggleTask(dir, line); });
                     Invalidate();
                     if (TaskToggled != null) TaskToggled(_set);
                     return;

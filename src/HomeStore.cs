@@ -94,6 +94,15 @@ namespace AbletonManager
             Save();
         }
 
+        /// <summary>Put the whole list of pins back — see Undo.</summary>
+        internal static void Restore(List<string> pins)
+        {
+            Load();
+            _pins.Clear();
+            foreach (string p in pins) if (!Contains(_pins, p)) _pins.Add(p);
+            Save();
+        }
+
         /// <summary>Pin order is kept: pinned first, shown first.</summary>
         public static List<string> Pins { get { Load(); return new List<string>(_pins); } }
     }

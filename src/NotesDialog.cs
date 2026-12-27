@@ -83,7 +83,7 @@ namespace AbletonManager
             // A word typed and Save pressed immediately — the tag has to be kept, not lost
             // together with the comma that was never typed.
             _tags.CommitPending();
-            ProjectMeta.Set(_dir, _tags.Tags, _note.Text);
+            Undo.Do("tags and note", delegate { ProjectMeta.Set(_dir, _tags.Tags, _note.Text); });
             DialogResult = DialogResult.OK;
             Close();
         }

@@ -143,7 +143,13 @@ namespace AbletonManager
 
             int PadX { get { return Theme.Sc(11); } }
             int PadY { get { return Theme.Sc(7); } }
-            int KeyPad { get { return Theme.Sc(6); } }
+            int KeyPad { get { return Theme.Sc(7); } }
+
+            static Size KeySize(string keys)
+            {
+                return TextRenderer.MeasureText(keys, Theme.FBadge, Size.Empty, TextFormatFlags.SingleLine
+                                                | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
 
             public void Put(string text, string keys, Rectangle near)
             {
@@ -151,7 +157,7 @@ namespace AbletonManager
                 _keys = keys;
                 Size t = TextRenderer.MeasureText(_text, Theme.FSmall, new Size(Theme.Sc(460), int.MaxValue), Flags);
                 int kw = _keys.Length == 0 ? 0
-                       : TextRenderer.MeasureText(_keys, Theme.FBadge, Size.Empty, Flags).Width + KeyPad * 2 + Theme.Sc(10);
+                       : KeySize(_keys).Width + KeyPad * 2 + Theme.Sc(10);
                 Size sz = new Size(PadX * 2 + t.Width + kw, PadY * 2 + t.Height);
 
                 Rectangle screen = Screen.FromRectangle(near).WorkingArea;
@@ -179,7 +185,7 @@ namespace AbletonManager
                 int kw = 0;
                 if (_keys.Length > 0)
                 {
-                    Size k = TextRenderer.MeasureText(_keys, Theme.FBadge, Size.Empty, Flags);
+                    Size k = KeySize(_keys);
                     kw = k.Width + KeyPad * 2;
                     int kh = k.Height + Theme.Sc(2);
                     Rectangle cap = new Rectangle(Width - PadX - kw, (Height - kh) / 2, kw, kh);

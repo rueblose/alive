@@ -378,6 +378,34 @@ namespace AbletonManager
             return changed;
         }
 
+        /// <summary>Everything written so far, folder by folder: tags and the note — see
+        /// Undo.</summary>
+        internal static Dictionary<string, KeyValuePair<List<string>, string>> Snapshot()
+        {
+            Load();
+            Dictionary<string, KeyValuePair<List<string>, string>> all =
+                new Dictionary<string, KeyValuePair<List<string>, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, Entry> kv in _byDir)
+                all[kv.Key] = new KeyValuePair<List<string>, string>(new List<string>(kv.Value.Tags), kv.Value.Note);
+            return all;
+        }
+
+        /// <summary>Put these folders' tags and notes back, in one write.</summary>
+        internal static void Restore(Dictionary<string, KeyValuePair<List<string>, string>> dirs)
+        {
+            Load();
+            foreach (KeyValuePair<string, KeyValuePair<List<string>, string>> kv in dirs)
+            {
+                Entry e = Slot(kv.Key);
+                e.Tags.Clear();
+                e.Tags.AddRange(kv.Value.Key);
+                e.Note = kv.Value.Value;
+                if (e.Empty) _byDir.Remove(kv.Key);
+            }
+            Save();
+            if (Changed != null) Changed();
+        }
+
         /// <summary>Parses the string "drum, vocal, beat" into tags.</summary>
         public static List<string> ParseTags(string text)
         {
