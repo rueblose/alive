@@ -1225,22 +1225,25 @@ namespace AliveTools
 
         static void Texts()
         {
-            PinMovesRow();
+            PinStaysPut();
             PluginCountInLog();
             VersionTimes();
             PreviewCounts();
         }
 
         /// <summary>
-        /// Q with the pinned first: the row goes up to the pinned at once, and the selection goes
-        /// with it. It used to light its star and stay where it was until the next rebuild.
+        /// The star with the pinned first, on a selected row in the middle of a scrolled list:
+        /// the star lights up, and nothing else moves — neither the rows, nor the scroll, nor the
+        /// selection. The list used to be rebuilt and thrown to the top after the row. The next
+        /// rebuild takes the row up to the pinned.
         /// </summary>
-        static void PinMovesRow()
+        static void PinStaysPut()
         {
             string root = Fresh("pin");
             string older = Path.Combine(root, @"Old Project\old.als");
             WriteAls(older);
-            WriteAls(Path.Combine(root, @"New Project\new.als"));
+            for (int i = 0; i < 60; i++)
+                WriteAls(Path.Combine(root, "New " + i + @" Project\new" + i + ".als"));
             File.SetLastWriteTimeUtc(older, new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc));
             Settings s = new Settings();
             s.Roots.Add(root);
@@ -1260,15 +1263,25 @@ namespace AliveTools
                     SetEntry e = r.Tag as SetEntry;
                     if (e != null && e.Name == "old") old = e;
                 }
-                Check(list.Rows.Count == 2 && old != null && list.Rows[1].Tag == old,
-                      "texts: setup - the older set should be the second of two rows");
+                Check(list.Rows.Count == 61 && old != null && list.Rows[60].Tag == old,
+                      "texts: setup - the oldest set should be the last of 61 rows");
                 if (old == null) return;
 
                 SetEntry target = old;
+                m.Size = new Size(1200, 700);
+                Call(m, "LayoutAll");
                 list.SelectRow(delegate (RowData r) { return r.Tag == target; });
+                int scroll = list.ScrollOffset;
+                RowData row = list.Rows[60];
+                Check(scroll > 0, "texts: setup - the list should be scrolled");
                 Call(m, "TogglePinAndRefresh", old);
-                Check(list.Rows[0].Tag == old, "texts: Q with the pinned first leaves the row where it was");
-                Check(Call(m, "SelectedSet") == old, "texts: the selection does not go with the pinned row");
+                Check(row.Pinned, "texts: the star of the row does not light up");
+                Check(list.Rows.Count == 61 && list.Rows[60] == row, "texts: the star rebuilds the list");
+                Check(list.ScrollOffset == scroll, "texts: the star scrolls the list");
+                Check(Call(m, "SelectedSet") == old, "texts: the star drops the selection");
+                Call(m, "RefillPreservingView");
+                Check(list.Rows[0].Tag == old, "texts: a rebuild does not take the pinned row up");
+                Check(list.ScrollOffset == scroll, "texts: a rebuild after the star scrolls the list");
             }
             finally
             {
@@ -1387,9 +1400,151 @@ namespace AliveTools
 
         static void Perf()
         {
+            FramesFollowMonitor();
+            ScrollingLooksTheSame(false);
+            ScrollingLooksTheSame(true);
             SamplesWalkDue();
             StatSharesCatalog();
             MainAnnouncesRebuild();
+        }
+
+        /// <summary>
+        /// The interface moves at the monitor's rate and not at a timer's 60: a 155 Hz monitor is
+        /// stood in for by a wait of the same length, and a list is scrolled on it. The same
+        /// scroll at 60 Hz has to take the same time and end in the same place.
+        /// </summary>
+        static void FramesFollowMonitor()
+        {
+            int end60, end155;
+            double ms60, ms155;
+            double fps60 = ScrollRate(60, out end60, out ms60);
+            double fps155 = ScrollRate(155, out end155, out ms155);
+            Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                "perf: scroll at 60 Hz - {0:0} fps, {1:0} ms; at 155 Hz - {2:0} fps, {3:0} ms", fps60, ms60, fps155, ms155));
+            Check(fps155 > 120, "perf: on a 155 Hz monitor the list scrolls at " + (int)fps155 + " fps");
+            Check(fps60 < 75, "perf: on a 60 Hz monitor the list draws " + (int)fps60 + " fps");
+            Check(end60 == end155 && end60 > 0, "perf: the refresh rate changes where a scroll ends");
+            Check(Math.Abs(ms60 - ms155) < 120, "perf: the refresh rate changes how long a scroll takes");
+        }
+
+        /// <summary>
+        /// While the list scrolls its rows are copied from pictures (see RowListView.Strips):
+        /// to the pixel what a list standing still draws at the same place, and the "+N" and the
+        /// tags are clicked where they are seen. A row changed on the way shows the change.
+        /// </summary>
+        static void ScrollingLooksTheSame(bool glass)
+        {
+            bool wasGlass = Glass.Enabled;
+            Glass.Enabled = glass;
+            Form host = new Form();
+            string on = glass ? " (on glass)" : "";
+            RowListView list = new RowListView();
+            list.Size = new Size(900, 500);
+            // Theme.Backdrop is computed once, off the setting at the start — so by hand.
+            list.Surface = glass ? Color.FromArgb(0x99, Theme.Bg) : Color.FromArgb(255, Theme.Bg);
+            host.Controls.Add(list);
+            list.ShowPlayButton = list.ShowPinIndicator = true;
+            list.IndentColumn = "Set";
+            Column set = new Column("Set", 0), tags = new Column("Tags", 160), files = new Column("Files", 90);
+            set.Id = "Set"; tags.Id = "Tags"; tags.Chips = true; files.Id = "Files"; files.Right = true;
+            list.SetColumns(set, tags, files);
+            List<RowData> rows = new List<RowData>();
+            for (int i = 0; i < 100; i++)
+            {
+                RowData r = new RowData();
+                r.Cells = new string[] { "Project " + i + (i % 3 == 0 ? RowListView.CountSep + RowListView.CountOpen + "4" : ""),
+                                         i % 2 == 0 ? "techno, wip" : "", "" };
+                r.Marks.Add(new CellMark(2, Theme.Red, i + " "));
+                r.Pinned = i % 5 == 0;
+                r.CanPlay = i % 4 != 0;
+                rows.Add(r);
+            }
+            list.SetRows(rows, false);
+            list.SelectRow(delegate (RowData r) { return r == rows[12]; });
+            object scroller = Field(list, "_scroller");
+            FieldInfo running = typeof(SmoothScroller).GetField("_running", Any);
+
+            bool same = true, hits = true, used = false;
+            foreach (int at in new int[] { 0, 7, 310, 333, 1200, 1201 })
+            {
+                if (at == 333) { rows[9].Pinned = true; rows[10].Cells[1] = "new tag"; }
+                using (Bitmap still = new Bitmap(900, 500))
+                using (Bitmap moving = new Bitmap(900, 500))
+                {
+                    list.ScrollOffset = at;
+                    list.DrawToBitmap(still, new Rectangle(0, 0, 900, 500));
+                    Rectangle[] c1 = (Rectangle[])((Rectangle[])Field(list, "_countHit")).Clone();
+                    Rectangle[] t1 = (Rectangle[])((Rectangle[])Field(list, "_tagsHit")).Clone();
+                    running.SetValue(scroller, true);
+                    list.DrawToBitmap(moving, new Rectangle(0, 0, 900, 500));
+                    running.SetValue(scroller, false);
+                    used |= Field(list, "_strips") != null;
+                    Rectangle[] c2 = (Rectangle[])Field(list, "_countHit"), t2 = (Rectangle[])Field(list, "_tagsHit");
+                    for (int i = 0; i < c1.Length; i++) hits &= c1[i] == c2[i] && t1[i] == t2[i];
+                    for (int y = 0; y < 500 && same; y++)
+                        for (int x = 0; x < 900; x++)
+                            if (still.GetPixel(x, y) != moving.GetPixel(x, y))
+                            {
+                                Console.WriteLine("  first difference at scroll " + at + ": " + x + "," + y);
+                                same = false;
+                                break;
+                            }
+                }
+            }
+            host.Dispose();
+            Glass.Enabled = wasGlass;
+            Check(used, "perf: setup - the scrolling list should keep its rows as pictures" + on);
+            Check(same, "perf: a scrolling list looks different from one standing still" + on);
+            Check(hits, "perf: while scrolling the +N or the tags are clicked beside where they are drawn" + on);
+        }
+
+        static double ScrollRate(int hz, out int end, out double ms)
+        {
+            bool smooth = Theme.SmoothScroll;
+            Theme.SmoothScroll = true;
+            Stopwatch clock = Stopwatch.StartNew();
+            FrameClock.TestWait = delegate
+            {
+                double period = 1000.0 / hz;
+                double next = Math.Ceiling(clock.Elapsed.TotalMilliseconds / period) * period;
+                while (clock.Elapsed.TotalMilliseconds < next) Thread.SpinWait(50);
+            };
+            try
+            {
+                using (Form f = new Form())
+                {
+                    f.ShowInTaskbar = false;
+                    f.StartPosition = FormStartPosition.Manual;
+                    f.ClientSize = new Size(1100, 900);
+                    RowListView list = new RowListView();
+                    list.Dock = DockStyle.Fill;
+                    f.Controls.Add(list);
+                    list.SetColumns(new Column("Set", 0), new Column("BPM", 90), new Column("Key", 90), new Column("Tracks", 90));
+                    List<RowData> rows = new List<RowData>();
+                    for (int i = 0; i < 400; i++)
+                    {
+                        RowData r = new RowData();
+                        r.Cells = new string[] { "Project number " + i, "128", "A minor", "24" };
+                        rows.Add(r);
+                    }
+                    list.SetRows(rows, false);
+                    f.Show();
+                    Application.DoEvents();
+
+                    SmoothScroller scroller = (SmoothScroller)Field(list, "_scroller");
+                    // A frame counts once it is painted: the engine paints before it takes the
+                    // next one (see AnimEngine.Tick).
+                    int frames = 0;
+                    new FrameAnim(list, delegate { frames++; return scroller.IsActive; }).Start();
+                    Stopwatch sw = Stopwatch.StartNew();
+                    for (int i = 0; i < 5; i++) scroller.OnMouseWheel(-120, 150);
+                    while (scroller.IsActive && sw.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(0); }
+                    ms = sw.Elapsed.TotalMilliseconds;
+                    end = list.ScrollOffset;
+                    return frames / sw.Elapsed.TotalSeconds;
+                }
+            }
+            finally { FrameClock.TestWait = null; Theme.SmoothScroll = smooth; }
         }
 
         /// <summary>

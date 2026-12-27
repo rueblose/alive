@@ -1,39 +1,11 @@
 using System;
-using System.Diagnostics;
-using System.Drawing;
-using System.Runtime.InteropServices;
-using System.Threading;
 using System.Windows.Forms;
 
 namespace AbletonManager
 {
-    public static class SmoothScrollEngine
-    {
-        [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod", SetLastError = true)]
-        public static extern uint TimeBeginPeriod(uint uMilliseconds);
-
-        [DllImport("winmm.dll", EntryPoint = "timeEndPeriod", SetLastError = true)]
-        public static extern uint TimeEndPeriod(uint uMilliseconds);
-
-        [StructLayout(LayoutKind.Sequential)]
-        public struct NativeMsg
-        {
-            public IntPtr hwnd;
-            public uint message;
-            public IntPtr wParam;
-            public IntPtr lParam;
-            public uint time;
-            public Point pt;
-        }
-
-        [DllImport("user32.dll")]
-        public static extern bool PeekMessage(out NativeMsg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
-    }
-
     /// <summary>
-    /// The smooth scrolling controller (a game loop over Application.Idle with a 1 ms
-    /// timeBeginPeriod). Gives maximum smoothness at the monitor's refresh rate (120–144 Hz and
-    /// up) at zero cost when idle.
+    /// The smooth scrolling controller: one step per refresh of the monitor (see FrameClock),
+    /// at zero cost when idle.
     /// </summary>
     public sealed class SmoothScroller : IDisposable
     {
@@ -53,9 +25,8 @@ namespace AbletonManager
         public float Overscroll { get { return _over; } }
         float _over;
 
-        readonly Stopwatch _sw = new Stopwatch();
+        readonly FrameAnim _anim;
         bool _running;
-        bool _idleHooked;
 
         public float Current { get { return _current; } }
         public float Target { get { return _target; } }
@@ -66,6 +37,7 @@ namespace AbletonManager
             _owner = owner;
             _applyScroll = applyScroll;
             _getMaxScroll = getMaxScroll;
+            _anim = new FrameAnim(owner, Step);
         }
 
         public void SyncPosition(int pos)
@@ -119,50 +91,16 @@ namespace AbletonManager
 
         public void Start()
         {
-            if (!_running)
-            {
-                _running = true;
-                SmoothScrollEngine.TimeBeginPeriod(1);
-                _sw.Restart();
-
-                if (!_idleHooked)
-                {
-                    _idleHooked = true;
-                    Application.Idle += OnApplicationIdle;
-                }
-            }
+            _running = true;
+            _anim.Start();
         }
 
-        public void Stop()
-        {
-            if (_running)
-            {
-                _running = false;
-                if (_idleHooked)
-                {
-                    _idleHooked = false;
-                    Application.Idle -= OnApplicationIdle;
-                }
-                SmoothScrollEngine.TimeEndPeriod(1);
-            }
-        }
-
-        void OnApplicationIdle(object sender, EventArgs e)
-        {
-            SmoothScrollEngine.NativeMsg msg;
-            while (_running && !SmoothScrollEngine.PeekMessage(out msg, IntPtr.Zero, 0, 0, 0))
-            {
-                if (!Step()) break;
-                Thread.Sleep(1);
-            }
-        }
+        public void Stop() { _running = false; }
 
         bool Step()
         {
-            float dt = (float)_sw.Elapsed.TotalSeconds;
-            _sw.Restart();
-            if (dt <= 0.0001f) dt = 0.001f;
-            else if (dt > 0.05f) dt = 0.05f;
+            if (!_running || _owner.IsDisposed) return false;
+            float dt = AnimEngine.Seconds;
 
             int max = _getMaxScroll();
             bool done = false;
@@ -185,7 +123,6 @@ namespace AbletonManager
             int newScroll = (int)Math.Round(_current);
             _applyScroll(newScroll);
             _owner.Invalidate();
-            _owner.Update();
 
             if (done)
             {

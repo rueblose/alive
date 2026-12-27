@@ -3465,7 +3465,7 @@ namespace AbletonManager
             HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (SetEntry s in sets)
                 if (done.Add(s.Path) && HomeStore.IsPinned(s.Path) != pinned) HomeStore.TogglePin(s.Path);
-            RefillPreservingView();
+            RefreshPins();
         }
 
         void EditNotes(SetEntry s)
@@ -3642,28 +3642,32 @@ namespace AbletonManager
             m.Show(_list, at);
         }
 
-        /// <summary>Pinning a set — shared by the star in the row and the menu item: it
-        /// recolours that particular row at once, without rebuilding the whole list.</summary>
+        /// <summary>
+        /// Pinning a set — shared by the star in the row, the menu item and Q: only the star of
+        /// that row changes, the list itself is neither rebuilt nor scrolled.
+        ///
+        /// With the pinned first the row stays where it is as well and goes up to the pinned at
+        /// the next rebuild (a scan, a filter, another tab). It used to go at once, and starring
+        /// from the middle of the list threw the list to the top after it.
+        /// </summary>
         void TogglePinAndRefresh(SetEntry s)
         {
             if (s == null) return;
             HomeStore.TogglePin(s.Path);
-            // With the pinned first the row has to change places, not only light its star: it
-            // stayed put until the next rebuild. A selected row is followed to its new place.
-            if (_settings.PinnedFirst && TableView)
-            {
-                bool followed = SetEntry.SameSet(SelectedSet(), s);
-                RefillPreservingView();
-                if (followed) _list.SelectRow(delegate (RowData r) { return SetEntry.SameSet(r.Tag, s); });
-                return;
-            }
+            RefreshPins();
+            if (_home.Visible) _home.RebuildTransition();
+        }
+
+        /// <summary>The stars of the rows on the list again, in place.</summary>
+        void RefreshPins()
+        {
             foreach (RowData r in _list.Rows)
             {
-                SetEntry rs = r.Tag as SetEntry;
-                if (rs != null && rs.Path == s.Path) { r.Pinned = HomeStore.IsPinned(s.Path); break; }
+                SetEntry s = r.Tag as SetEntry;
+                if (s != null) r.Pinned = HomeStore.IsPinned(s.Path);
             }
             _list.Invalidate();
-            if (_home.Visible) _home.RebuildTransition();
+            UpdateSelectionBar();
         }
 
         /// <summary>

@@ -258,13 +258,14 @@ namespace AbletonManager
             if (_tileHoverFactors == null || _tileHoverFactors.Length != _tiles.Count)
                 _tileHoverFactors = new float[_tiles.Count];
 
+            float ease = AnimEngine.Ease(0.35f);
             for (int i = 0; i < _tiles.Count; i++)
             {
                 float target = (i == _hot) ? 1.0f : 0.0f;
                 float diff = target - _tileHoverFactors[i];
                 if (Math.Abs(diff) > 0.01f)
                 {
-                    _tileHoverFactors[i] += diff * 0.35f;
+                    _tileHoverFactors[i] += diff * ease;
                     anim = true;
                 }
                 else
@@ -275,7 +276,7 @@ namespace AbletonManager
 
             if (_layoutTransitioning)
             {
-                float speed = 0.28f;
+                float speed = AnimEngine.Ease(0.28f);
                 bool anyMoved = false;
 
                 for (int i = 0; i < _tiles.Count; i++)
@@ -345,6 +346,7 @@ namespace AbletonManager
             }
 
             int now = Environment.TickCount;
+            float easeIn = AnimEngine.Ease(0.25f);
             if (_tileEntrance == null || _tileEntrance.Length != _tiles.Count)
                 _tileEntrance = new float[_tiles.Count];
 
@@ -358,7 +360,7 @@ namespace AbletonManager
                     float diff = 1.0f - _tileEntrance[i];
                     if (diff > 0.005f)
                     {
-                        _tileEntrance[i] += diff * 0.25f;
+                        _tileEntrance[i] += diff * easeIn;
                         anim = true;
                     }
                     else
@@ -376,7 +378,7 @@ namespace AbletonManager
             float diffPlay = targetPlay - _playHoverFactor;
             if (Math.Abs(diffPlay) > 0.01f)
             {
-                _playHoverFactor += diffPlay * 0.35f;
+                _playHoverFactor += diffPlay * ease;
                 anim = true;
             }
             else _playHoverFactor = targetPlay;
@@ -385,7 +387,7 @@ namespace AbletonManager
             float diffPin = targetPin - _pinHoverFactor;
             if (Math.Abs(diffPin) > 0.01f)
             {
-                _pinHoverFactor += diffPin * 0.35f;
+                _pinHoverFactor += diffPin * ease;
                 anim = true;
             }
             else _pinHoverFactor = targetPin;

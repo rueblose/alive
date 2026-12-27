@@ -269,49 +269,6 @@ namespace AbletonManager
         }
     }
 
-    public interface IAnimatable
-    {
-        bool OnAnimTick();
-    }
-
-    public static class AnimEngine
-    {
-        static readonly System.Windows.Forms.Timer _timer;
-        static readonly List<IAnimatable> _active = new List<IAnimatable>();
-
-        static AnimEngine()
-        {
-            _timer = new System.Windows.Forms.Timer();
-            _timer.Interval = 16;
-            _timer.Tick += OnTick;
-        }
-
-        public static void Register(IAnimatable anim)
-        {
-            if (anim == null) return;
-            if (!_active.Contains(anim))
-            {
-                _active.Add(anim);
-                if (!_timer.Enabled) _timer.Start();
-            }
-        }
-
-        static void OnTick(object sender, EventArgs e)
-        {
-            for (int i = _active.Count - 1; i >= 0; i--)
-            {
-                try
-                {
-                    if (!_active[i].OnAnimTick())
-                        _active.RemoveAt(i);
-                }
-                catch { _active.RemoveAt(i); }
-            }
-            if (_active.Count == 0)
-                _timer.Stop();
-        }
-    }
-
     /// <summary>
     /// The "now playing" pulse: three bars that move while the sound is going. Shared across
     /// the whole application — one 90 ms timer instead of a timer per list, and what gets
@@ -390,7 +347,7 @@ namespace AbletonManager
     {
         readonly Control _owner;
         readonly Func<Rectangle> _rect;
-        readonly System.Windows.Forms.Timer _t = new System.Windows.Forms.Timer();
+        readonly FrameAnim _anim;
         int _lastPing;
         float _alpha, _thick;
         bool _hot;
@@ -401,8 +358,7 @@ namespace AbletonManager
         {
             _owner = owner;
             _rect = rect;
-            _t.Interval = 30;
-            _t.Tick += Step;
+            _anim = new FrameAnim(owner, Step);
         }
 
         /// <summary>How visible the bar is, 0..1.</summary>
@@ -416,7 +372,7 @@ namespace AbletonManager
         public void Ping()
         {
             _lastPing = Environment.TickCount;
-            if (!_t.Enabled) _t.Start();
+            _anim.Start();
             InvalidateBar();
         }
 
@@ -429,23 +385,25 @@ namespace AbletonManager
             Ping();
         }
 
-        void Step(object sender, EventArgs e)
+        bool Step()
         {
-            if (_owner.IsDisposed) { _t.Stop(); return; }
+            if (_gone || _owner.IsDisposed) return false;
 
             bool want = _hot || Environment.TickCount - _lastPing < HoldMs;
             float ta = want ? 1f : 0f;
             float tt = _hot ? 1f : 0f;
 
-            _alpha += (ta - _alpha) * (ta > _alpha ? 0.40f : 0.13f);
-            _thick += (tt - _thick) * 0.30f;
+            // Fully shown and waiting for the second to run out: nothing has changed, and there
+            // is nothing to repaint.
+            if (_alpha == ta && _thick == tt) return want && !_hot;
 
-            if (Math.Abs(ta - _alpha) < 0.01f && Math.Abs(tt - _thick) < 0.01f)
-            {
-                _alpha = ta; _thick = tt;
-                _t.Stop();
-            }
+            _alpha += (ta - _alpha) * AnimEngine.Ease(ta > _alpha ? 0.24f : 0.07f);
+            _thick += (tt - _thick) * AnimEngine.Ease(0.17f);
+
+            if (Math.Abs(ta - _alpha) < 0.01f) _alpha = ta;
+            if (Math.Abs(tt - _thick) < 0.01f) _thick = tt;
             InvalidateBar();
+            return true;
         }
 
         void InvalidateBar()
@@ -455,7 +413,8 @@ namespace AbletonManager
             if (r.Width > 0 && r.Height > 0) _owner.Invalidate(Rectangle.Inflate(r, 8, 8));
         }
 
-        public void Dispose() { _t.Stop(); _t.Dispose(); }
+        bool _gone;
+        public void Dispose() { _gone = true; }
     }
 
     /// <summary>A base for controls: no flicker, with the background of its own surface and a
@@ -557,10 +516,10 @@ namespace AbletonManager
             }
 
             // Entry quick, return lazy — symmetric speeds read as "the interface is thinking".
-            // The numbers are the fraction of the remainder per frame (16 ms): hover ~110 ms in
+            // The numbers are the fraction of the remainder per 16 ms: hover ~110 ms in
             // / ~260 ms out, press ~55 / ~210.
-            HoverFactor += dh * (dh > 0f ? 0.45f : 0.18f);
-            PressFactor += dp * (dp > 0f ? 0.70f : 0.22f);
+            HoverFactor += dh * AnimEngine.Ease(dh > 0f ? 0.45f : 0.18f);
+            PressFactor += dp * AnimEngine.Ease(dp > 0f ? 0.70f : 0.22f);
             Invalidate();
             return true;
         }
@@ -804,7 +763,7 @@ namespace AbletonManager
             {
                 // We settle the angle to zero by the same exponential as the hover: the die
                 // turns and comes to rest rather than spinning forever.
-                _spin += (0f - _spin) * 0.22f;
+                _spin += (0f - _spin) * AnimEngine.Ease(0.22f);
                 Invalidate();
                 return true;
             }
@@ -890,7 +849,7 @@ namespace AbletonManager
         public bool IsSwitch;
         float _thumbPos;
         float _targetPos;
-        System.Windows.Forms.Timer _animTimer;
+        bool _sliding;
 
         public event EventHandler CheckedChanged;
 
@@ -927,26 +886,20 @@ namespace AbletonManager
 
         void StartSwitchAnim()
         {
-            if (_animTimer == null)
-            {
-                _animTimer = new System.Windows.Forms.Timer();
-                _animTimer.Interval = 15;
-                _animTimer.Tick += delegate
-                {
-                    float diff = _targetPos - _thumbPos;
-                    if (Math.Abs(diff) < 0.04f)
-                    {
-                        _thumbPos = _targetPos;
-                        _animTimer.Stop();
-                    }
-                    else
-                    {
-                        _thumbPos += diff * 0.35f;
-                    }
-                    Invalidate();
-                };
-            }
-            if (!_animTimer.Enabled) _animTimer.Start();
+            _sliding = true;
+            AnimEngine.Register(this);
+        }
+
+        public override bool OnAnimTick()
+        {
+            bool more = base.OnAnimTick();
+            if (!_sliding) return more;
+
+            float diff = _targetPos - _thumbPos;
+            if (Math.Abs(diff) < 0.04f) { _thumbPos = _targetPos; _sliding = false; }
+            else _thumbPos += diff * AnimEngine.Ease(0.35f);
+            Invalidate();
+            return more || _sliding;
         }
 
         public void FitToText() { Width = TextRenderer.MeasureText(Text, Font).Width + Sc(32); }
@@ -968,16 +921,6 @@ namespace AbletonManager
         {
             OnClick(e);
             base.OnDoubleClick(e);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && _animTimer != null)
-            {
-                _animTimer.Dispose();
-                _animTimer = null;
-            }
-            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1032,7 +975,7 @@ namespace AbletonManager
             RectangleF track = new RectangleF(trackX, trackY, trackW, trackH);
             float radius = trackH / 2f;
 
-            float t = (_animTimer != null && _animTimer.Enabled) ? _thumbPos : (_checked ? 1f : 0f);
+            float t = _sliding ? _thumbPos : (_checked ? 1f : 0f);
 
             // 1. The track bed: OFF: a recessed dark glass track (Theme.Sunken plus a delicate
             // translucency) ON: the ordinary light one (Theme.Light)

@@ -120,13 +120,14 @@ namespace AbletonManager
             if (_rowHoverFactors == null || _rowHoverFactors.Length != _rows.Count)
                 _rowHoverFactors = new float[_rows.Count];
 
+            float ease = AnimEngine.Ease(0.35f), easeIn = AnimEngine.Ease(0.25f);
             for (int i = 0; i < _rows.Count; i++)
             {
                 float target = (i == _hot) ? 1.0f : 0.0f;
                 float diff = target - _rowHoverFactors[i];
                 if (Math.Abs(diff) > 0.01f)
                 {
-                    _rowHoverFactors[i] += diff * 0.35f;
+                    _rowHoverFactors[i] += diff * ease;
                     anim = true;
                 }
                 else
@@ -148,7 +149,7 @@ namespace AbletonManager
                     float diff = 1.0f - _rowEntrance[i];
                     if (diff > 0.005f)
                     {
-                        _rowEntrance[i] += diff * 0.25f;
+                        _rowEntrance[i] += diff * easeIn;
                         anim = true;
                     }
                     else
@@ -417,18 +418,15 @@ namespace AbletonManager
         // Grip strips between every header: they all appear at once as soon as the cursor
         // enters the header — so that it is immediately clear where anything can be dragged at
         // all, rather than groping for a boundary blindly. The opacity is shared by all of
-        // them, 0..1, with a short animation — the whole path in two ticks of a 10 ms timer,
-        // that is, around 20 ms.
+        // them, 0..1, with a short animation of around 20 ms.
         bool _headerHot;
         float _gripAlpha;
-        readonly Timer _gripTimer;
+        readonly FrameAnim _gripAnim;
 
         public RowListView()
         {
             Cursor = Cursors.Hand;
-            _gripTimer = new Timer();
-            _gripTimer.Interval = 10;
-            _gripTimer.Tick += delegate { StepGripFade(); };
+            _gripAnim = new FrameAnim(this, StepGripFade);
             _barFade = new ScrollFade(this, BarRect);
             _hbarFade = new ScrollFade(this, HBarRect);
             _scroller = new SmoothScroller(this,
@@ -441,7 +439,8 @@ namespace AbletonManager
             if (disposing)
             {
                 PlayPulse.Detach(this);
-                _gripTimer.Dispose(); _scroller.Dispose();
+                _scroller.Dispose();
+                if (_strips != null) _strips.Dispose();
                 _barFade.Dispose(); _hbarFade.Dispose();
             }
             base.Dispose(disposing);
@@ -1201,18 +1200,19 @@ namespace AbletonManager
         {
             if (_headerHot == hot) return;
             _headerHot = hot;
-            if (!_gripTimer.Enabled) _gripTimer.Start();
+            _gripAnim.Start();
         }
 
-        void StepGripFade()
+        bool StepGripFade()
         {
+            if (IsDisposed) return false;
             float target = _headerHot ? 1f : 0f;
-            const float step = 0.5f;    // two ticks of 10 ms = the whole path 0..1 in ~20 ms
+            float step = AnimEngine.Seconds / 0.02f;    // the whole path 0..1 in 20 ms
             if (_gripAlpha < target) _gripAlpha = Math.Min(target, _gripAlpha + step);
             else if (_gripAlpha > target) _gripAlpha = Math.Max(target, _gripAlpha - step);
 
             Invalidate(new Rectangle(0, 0, Width, HeaderHeight));
-            if (_gripAlpha == target) _gripTimer.Stop();
+            return _gripAlpha != target;
         }
 
         int ColumnAt(int px)
@@ -1663,11 +1663,14 @@ namespace AbletonManager
                 int first = Math.Max(0, (_scroll - slack) / rowH);
                 int last = Math.Min(_rows.Count - 1, (_scroll + ViewH + slack) / rowH);
 
+                bool[] done = PaintStrips(g, widths, first, last, rowH, over);
+
                 // 1. Pass: row backgrounds (the selection and hover pills) across the full
                 // width
                 g.SetClip(new Rectangle(0, HeaderHeight, Width, Math.Max(0, ViewH - HeaderHeight)));
                 for (int i = first; i <= last; i++)
                 {
+                    if (done != null && done[i - first]) continue;
                     int top = HeaderHeight + i * rowH - _scroll - over;
                     if (top > ViewH) break;
 
@@ -1710,6 +1713,7 @@ namespace AbletonManager
 
                     for (int i = first; i <= last; i++)
                     {
+                        if (done != null && done[i - first]) continue;
                         int top = HeaderHeight + i * rowH - _scroll - over;
                         if (top > ViewH) break;
 
@@ -1718,26 +1722,7 @@ namespace AbletonManager
 
                         int offsetY = (int)Math.Round((1.0f - entrance) * Sc(18));
                         int topAnim = top + offsetY;
-                        RowData row = _rows[i];
-                        bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
-                        bool bright = IsSelected(i);
-
-                        for (int c = 1; c < _columns.Count && c < row.Cells.Length; c++)
-                        {
-                            int cx = ColX(widths, c);
-                            if (cx < scrollLeft || cx >= Width - PadRight) continue;
-                            PaintCell(g, widths, topAnim, rowH, entrance, dim, bright, row, c, false, i);
-                        }
-
-                        foreach (CellMark m in row.Marks)
-                        {
-                            if (m.Column >= 1)
-                            {
-                                int mx = ColX(widths, m.Column);
-                                if (mx < scrollLeft || mx >= Width - PadRight) continue;
-                                PaintMark(g, widths, topAnim, rowH, entrance, m);
-                            }
-                        }
+                        PaintScrollingCells(g, widths, i, topAnim, rowH, entrance);
                     }
                 }
 
@@ -1749,6 +1734,7 @@ namespace AbletonManager
 
                     for (int i = first; i <= last; i++)
                     {
+                        if (done != null && done[i - first]) continue;
                         int top = HeaderHeight + i * rowH - _scroll - over;
                         if (top > ViewH) break;
 
@@ -1757,26 +1743,7 @@ namespace AbletonManager
 
                         int offsetY = (int)Math.Round((1.0f - entrance) * Sc(18));
                         int topAnim = top + offsetY;
-                        RowData row = _rows[i];
-                        bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
-                        bool bright = IsSelected(i);
-
-                        if (ShowCheckboxes) PaintCheckbox(g, topAnim, rowH, row.Checked);
-                        if (ShowPinIndicator && (row.Pinned || i == _hot))
-                            PaintPin(g, topAnim, rowH, i == _pinHot, row.Pinned);
-                        if (ShowPlayButton && row.CanPlay)
-                            PaintPlay(g, topAnim, rowH, i == _playHot,
-                                      Playing && SetEntry.SameSet(PlayingTag, row.Tag));
-
-                        if (_columns.Count > 0 && row.Cells.Length > 0)
-                        {
-                            PaintCell(g, widths, topAnim, rowH, entrance, dim, bright, row, 0, i == _countHot, i);
-                        }
-
-                        foreach (CellMark m in row.Marks)
-                        {
-                            if (m.Column == 0) PaintMark(g, widths, topAnim, rowH, entrance, m);
-                        }
+                        PaintPinnedCells(g, widths, i, topAnim, rowH, entrance);
                     }
                 }
 
@@ -1822,6 +1789,206 @@ namespace AbletonManager
                 PaintFadingBar(g, BarRect(), _barFade, _draggingBar, true);
                 PaintFadingBar(g, HBarRect(), _hbarFade, _draggingHBar, false);
             }
+        }
+
+        /// <summary>The columns that scroll sideways (1 through N-1) of one row.</summary>
+        void PaintScrollingCells(Graphics g, int[] widths, int i, int topAnim, int rowH, float entrance)
+        {
+            int scrollLeft = LeftX + widths[0];
+            RowData row = _rows[i];
+            bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
+            bool bright = IsSelected(i);
+
+            for (int c = 1; c < _columns.Count && c < row.Cells.Length; c++)
+            {
+                int cx = ColX(widths, c);
+                if (cx < scrollLeft || cx >= Width - PadRight) continue;
+                PaintCell(g, widths, topAnim, rowH, entrance, dim, bright, row, c, false, i);
+            }
+
+            foreach (CellMark m in row.Marks)
+            {
+                if (m.Column >= 1)
+                {
+                    int mx = ColX(widths, m.Column);
+                    if (mx < scrollLeft || mx >= Width - PadRight) continue;
+                    PaintMark(g, widths, topAnim, rowH, entrance, m);
+                }
+            }
+        }
+
+        /// <summary>The pinned name column (0) of one row and the gutters to its left.</summary>
+        void PaintPinnedCells(Graphics g, int[] widths, int i, int topAnim, int rowH, float entrance)
+        {
+            RowData row = _rows[i];
+            bool dim = (ShowCheckboxes && !row.Checked) || row.Dim;
+            bool bright = IsSelected(i);
+
+            if (ShowCheckboxes) PaintCheckbox(g, topAnim, rowH, row.Checked);
+            if (ShowPinIndicator && (row.Pinned || i == _hot))
+                PaintPin(g, topAnim, rowH, i == _pinHot, row.Pinned);
+            if (ShowPlayButton && row.CanPlay)
+                PaintPlay(g, topAnim, rowH, i == _playHot,
+                          Playing && SetEntry.SameSet(PlayingTag, row.Tag));
+
+            if (_columns.Count > 0 && row.Cells.Length > 0)
+            {
+                PaintCell(g, widths, topAnim, rowH, entrance, dim, bright, row, 0, i == _countHot, i);
+            }
+
+            foreach (CellMark m in row.Marks)
+            {
+                if (m.Column == 0) PaintMark(g, widths, topAnim, rowH, entrance, m);
+            }
+        }
+
+        // ------------------------------------------------ rows kept while scrolling
+
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+        static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, int op);
+        const int SRCCOPY = 0x00CC0020;
+
+        /// <summary>
+        /// Rows already drawn, kept as pictures while the list scrolls: from one frame to the
+        /// next nearly all of them are the same rows a few pixels higher. Drawing their text
+        /// anew took 5-9 ms, more than the 6.5 ms a 155 Hz monitor leaves for the whole frame.
+        ///
+        /// Only a row at rest is taken from here — not the one under the cursor, not a selected,
+        /// a playing or an appearing one — and only while scrolling: a list that stands still is
+        /// always drawn in full.
+        /// </summary>
+        sealed class Strips : IDisposable
+        {
+            public BufferedGraphicsContext Context;
+            public BufferedGraphics Buffer;
+            public int Width, RowH, Slots;
+            public int Look;                    // everything the rows have in common
+            public RowData[] Row;
+            public int[] Stamp;
+            public Rectangle[] Count, Tags;     // the clickable zones, from the top of the row
+
+            public void Dispose()
+            {
+                if (Buffer != null) Buffer.Dispose();
+                if (Context != null) Context.Dispose();
+                Buffer = null; Context = null;
+            }
+        }
+        Strips _strips;
+
+        static int Mix(int h, object o)
+        {
+            return unchecked(h * 31 + (o == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o)));
+        }
+
+        static int Stamp(RowData r)
+        {
+            unchecked
+            {
+                int h = r.Indent;
+                foreach (string c in r.Cells) h = Mix(h, c);
+                foreach (CellMark m in r.Marks) h = (Mix(h, m.Text) * 31 + m.Column) * 31 + m.Color.ToArgb();
+                h = Mix(h, r.NameFont) * 31 + (r.Icon.HasValue ? (int)r.Icon.Value + 1 : 0);
+                return h * 16 + (r.Checked ? 1 : 0) + (r.CanPlay ? 2 : 0) + (r.Pinned ? 4 : 0) + (r.Dim ? 8 : 0);
+            }
+        }
+
+        bool AtRest(int i)
+        {
+            if (i == _hot || IsSelected(i)) return false;
+            if (_rowHoverFactors != null && i < _rowHoverFactors.Length && _rowHoverFactors[i] > 0.001f) return false;
+            if (_rowEntrance != null && i < _rowEntrance.Length && _rowEntrance[i] < 1f) return false;
+            return !(Playing && SetEntry.SameSet(PlayingTag, _rows[i].Tag));
+        }
+
+        /// <summary>Puts the picture of every row at rest in its place; returns which rows are
+        /// done, from first on, or null when pictures are not used.</summary>
+        bool[] PaintStrips(Graphics g, int[] widths, int first, int last, int rowH, int over)
+        {
+            if (!(_scroller.IsActive || _draggingBar) || last < first) return null;
+
+            int slots = ViewH / rowH + 6;
+            if (last - first + 1 > slots || Width <= 0) return null;
+            Strips k = _strips;
+            if (k == null || k.Width != Width || k.RowH != rowH || k.Slots < slots)
+            {
+                if (k != null) k.Dispose();
+                k = _strips = new Strips();
+                k.Width = Width; k.RowH = rowH; k.Slots = slots;
+                k.Context = new BufferedGraphicsContext();
+                k.Context.MaximumBuffer = new Size(Width + 1, slots * rowH + 1);
+                k.Buffer = k.Context.Allocate(g, new Rectangle(0, 0, Width, slots * rowH));
+                Theme.Smooth(k.Buffer.Graphics);
+                k.Row = new RowData[slots];
+                k.Stamp = new int[slots];
+                k.Count = new Rectangle[slots];
+                k.Tags = new Rectangle[slots];
+            }
+
+            // As in Chrome.PaintBase: on glass the background is written as it is, alpha and all.
+            Color back = Surface.A < 255 && !Theme.IsBlurred(this) ? Color.FromArgb(255, Surface) : Surface;
+            int look;
+            unchecked
+            {
+                look = back.ToArgb() * 31 + _scrollX;
+                foreach (int w in widths) look = look * 31 + w;
+                foreach (Column c in _columns) look = Mix(look, c);
+                look = Mix(look, IndentColumn) * 8 + (ShowCheckboxes ? 1 : 0) + (ShowPinIndicator ? 2 : 0) + (ShowPlayButton ? 4 : 0);
+            }
+            if (look != k.Look) { Array.Clear(k.Row, 0, k.Row.Length); k.Look = look; }
+
+            bool[] done = new bool[last - first + 1];
+            Graphics sg = k.Buffer.Graphics;
+            int left = Math.Min(LeftX + widths[0], Width - PadRight);
+            for (int i = first; i <= last; i++)
+            {
+                if (HeaderHeight + i * rowH - _scroll - over > ViewH) break;
+                if (!AtRest(i)) continue;
+                int slot = i % k.Slots, y = slot * rowH;
+                int stamp = Stamp(_rows[i]);
+                if (k.Row[slot] != _rows[i] || k.Stamp[slot] != stamp)
+                {
+                    sg.SetClip(new Rectangle(0, y, Width, rowH));
+                    sg.CompositingMode = CompositingMode.SourceCopy;
+                    sg.FillRectangle(Theme.GetBrush(back), 0, y, Width, rowH);
+                    sg.CompositingMode = CompositingMode.SourceOver;
+                    int scrollWidth = Width - PadRight - LeftX - widths[0];
+                    if (_columns.Count > 1 && scrollWidth > 0)
+                    {
+                        sg.SetClip(new Rectangle(LeftX + widths[0], y, scrollWidth, rowH));
+                        PaintScrollingCells(sg, widths, i, y, rowH, 1f);
+                    }
+                    sg.SetClip(new Rectangle(0, y, Math.Max(0, left), rowH));
+                    PaintPinnedCells(sg, widths, i, y, rowH, 1f);
+
+                    k.Row[slot] = _rows[i];
+                    k.Stamp[slot] = stamp;
+                    k.Count[slot] = _countHit[i];
+                    k.Tags[slot] = _tagsHit[i];
+                    if (!k.Count[slot].IsEmpty) k.Count[slot].Y -= y;
+                    if (!k.Tags[slot].IsEmpty) k.Tags[slot].Y -= y;
+                }
+                done[i - first] = true;
+            }
+
+            IntPtr src = sg.GetHdc();
+            IntPtr dst = g.GetHdc();
+            try
+            {
+                for (int i = first; i <= last; i++)
+                {
+                    if (!done[i - first]) continue;
+                    int slot = i % k.Slots;
+                    int top = HeaderHeight + i * rowH - _scroll - over;
+                    BitBlt(dst, 0, top, Width, rowH, src, 0, slot * rowH, SRCCOPY);
+                    _countHit[i] = k.Count[slot];
+                    _tagsHit[i] = k.Tags[slot];
+                    if (!_countHit[i].IsEmpty) _countHit[i].Y += top;
+                    if (!_tagsHit[i].IsEmpty) _tagsHit[i].Y += top;
+                }
+            }
+            finally { g.ReleaseHdc(dst); sg.ReleaseHdc(src); }
+            return done;
         }
 
         void PaintFadingBar(Graphics g, Rectangle bar, ScrollFade fade, bool dragging, bool vertical)

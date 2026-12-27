@@ -99,7 +99,7 @@ namespace AbletonManager
         // dialog used to pop into existence — the one place where the interface jerked. There
         // is deliberately no scaling: changing Size means recomputing the children's layout on
         // every frame, and that is not animation but flicker.
-        System.Windows.Forms.Timer _enter;
+        FrameAnim _enter;
         int _enterStart, _enterTop;
 
         protected override void OnShown(EventArgs e)
@@ -119,26 +119,23 @@ namespace AbletonManager
             Opacity = 0.0;
             _enterStart = Environment.TickCount;
 
-            _enter = new System.Windows.Forms.Timer();
-            _enter.Interval = 15;
-            _enter.Tick += delegate
+            _enter = new FrameAnim(this, delegate
             {
-                if (IsDisposed) { _enter.Stop(); return; }
+                if (IsDisposed) return false;
 
                 float t = (Environment.TickCount - _enterStart) / 160f;
                 if (t >= 1f)
                 {
                     Opacity = 1.0;
                     Top = _enterTop;
-                    _enter.Stop();
-                    _enter.Dispose();
                     _enter = null;
-                    return;
+                    return false;
                 }
                 float k = 1f - (float)Math.Pow(1f - t, 3);   // ease-out
                 Opacity = k;
                 Top = _enterTop + (int)Math.Round(lift * (1f - k));
-            };
+                return true;
+            });
             _enter.Start();
         }
 
@@ -177,7 +174,7 @@ namespace AbletonManager
             // ~0.4 s to full fade: shorter and the eye does not catch it, longer and the
             // highlight starts to look like a state of the window rather than an answer to a
             // click.
-            _flash -= 0.04f;
+            _flash -= 0.04f * AnimEngine.Frames;
             if (_flash < 0.02f) _flash = 0f;
             Invalidate();
             return _flash > 0f;

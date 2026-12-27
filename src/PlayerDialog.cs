@@ -30,13 +30,13 @@ namespace AbletonManager
 
         readonly AudioPlayer _audio = new AudioPlayer();
         readonly System.Windows.Forms.Timer _audioTick = new System.Windows.Forms.Timer();
-        readonly System.Windows.Forms.Timer _fadeTimer = new System.Windows.Forms.Timer();
+        readonly FrameAnim _fade;
 
         public void TriggerEntrance()
         {
             Opacity = 0.05f;
             _list.TriggerEntrance();
-            if (!_fadeTimer.Enabled) _fadeTimer.Start();
+            _fade.Start();
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -166,20 +166,14 @@ namespace AbletonManager
             _audioTick.Tick += delegate { OnTick(); };
             _audioTick.Start();
 
-            _fadeTimer.Interval = 16;
-            _fadeTimer.Tick += delegate
+            _fade = new FrameAnim(this, delegate
             {
+                if (IsDisposed) return false;
                 float diff = 1.0f - (float)Opacity;
-                if (diff > 0.02f)
-                {
-                    Opacity += diff * 0.35f;
-                }
-                else
-                {
-                    Opacity = 1.0f;
-                    _fadeTimer.Stop();
-                }
-            };
+                if (diff <= 0.02f) { Opacity = 1.0f; return false; }
+                Opacity += diff * AnimEngine.Ease(0.35f);
+                return true;
+            });
         }
 
         // ------------------------------------------------------------------ content
@@ -831,8 +825,6 @@ namespace AbletonManager
         {
             _lastLocation = Location;
             _lastVolume = _vol.Value;
-            _fadeTimer.Stop();
-            _fadeTimer.Dispose();
             _audioTick.Stop();
             _audioTick.Dispose();
             _audio.Dispose();

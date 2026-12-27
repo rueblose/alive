@@ -116,7 +116,7 @@ namespace AbletonManager
                 return false;
             }
 
-            _alpha += d * 0.25f;
+            _alpha += d * AnimEngine.Ease(0.25f);
             Invalidate();
             return true;
         }
