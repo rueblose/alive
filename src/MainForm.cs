@@ -4501,6 +4501,21 @@ namespace AbletonManager
             _scanThread.Start();
         }
 
+        /// <summary>The projects in the taskbar menu follow every scan: a set saved in Live is
+        /// noticed by the folder watch and comes to the top by itself.</summary>
+        void UpdateJumpList()
+        {
+            JumpList.Update(JumpList.Pick(_index.Sets, ProjectMeta.ParseTags(_settings.HiddenTags), _settings.JumpRemoved),
+                            delegate (List<JumpList.Item> gone)
+            {
+                Report(delegate (MainForm f)
+                {
+                    f._settings.JumpRemoved = JumpList.AddRemoved(f._settings.JumpRemoved, gone);
+                    f._settings.Save();
+                });
+            });
+        }
+
         /// <summary>The walk is over: show what it found.</summary>
         void ScanDone()
         {
@@ -4515,6 +4530,8 @@ namespace AbletonManager
             // The line at the bottom is left only for what there is no other way of
             // learning — errors from actions.
             Status("");
+
+            UpdateJumpList();
 
             // Now there is a catalog to look a path up in — see OpenPaths.
             FlushPending();

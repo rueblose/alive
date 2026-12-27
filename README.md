@@ -59,6 +59,8 @@ you saved on it.
   the To-do column shows `2/5`.
 - **Undo** (`Ctrl Z`) for tags, notes, to-dos and stars.
 - Drag a project's latest render from its tile or row straight into Live.
+- Right-click Alive on the taskbar for the projects you worked on last; a click opens one in Live, even
+  with Alive closed.
 - New sets show up on their own, no rescan needed.
 
 <img src="docs/img/filters.png" alt="Filters" width="560">

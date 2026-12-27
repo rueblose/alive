@@ -28,6 +28,10 @@ namespace Alive
             // A run with its own ALIVE_HOME (see Settings.Dir) is a separate program as far as
             // the owner is concerned: it must neither hand its arguments to the copy they have
             // open nor be turned away by it.
+            // An item of the taskbar menu: open one set in Live and leave, whether another copy
+            // is running or not.
+            if (args.Length > 1 && args[0] == JumpList.Arg) { JumpList.Open(args[1]); return; }
+
             // The phone companion's background process: no window, its own single-instance
             // guard and its own log — see Companion.
             if (args.Length > 0 && args[0] == Companion.Arg)
