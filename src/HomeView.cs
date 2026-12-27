@@ -28,6 +28,7 @@ namespace AbletonManager
         public event Action<SetEntry> ExportRequested;  // right click → collect the project
         public event Action<SetEntry> NotesRequested;   // a click on the tags glyph — the tag editor
         public event Action<Point> BulkMenuRequested;    // right click on one of several selected — the menu for all of them
+        public event Action<SetEntry> PreviewRequested;  // the picture in Overview — the arrangement full screen
         public event Action NewProjectRequested;       // the first card in Recent
 
         public SetFilter SetFilter;
@@ -179,8 +180,8 @@ namespace AbletonManager
         /// <summary>The cursor is on the heading's star — it lights up.</summary>
         bool _headStarHot;
 
-        /// <summary>The cursor is on a day of the year of work that opens its projects.</summary>
-        bool _dayHot;
+        /// <summary>The cursor is on something in the summary that answers a click.</summary>
+        bool _overviewHot;
 
         /// <summary>The cursor is on the tags glyph of the _hot tile — the tags themselves then
         /// pop up under it.</summary>
@@ -472,6 +473,26 @@ namespace AbletonManager
             Overview.LayoutChanged += delegate { RebuildTransition(); };
             Overview.Repaint += delegate { Invalidate(); };
             Overview.DayClicked += ShowDay;
+            Overview.Owner = this;
+            Overview.PutAway = delegate (SetEntry s)
+            {
+                if (SetFilter == null || SetFilter.HiddenTags.Count == 0) return false;
+                foreach (string t in ProjectMeta.TagsOf(s.ProjectDir))
+                    if (SetFilter.HiddenTags.Contains(t)) return true;
+                return false;
+            };
+            Overview.Art = delegate (SetEntry s)
+            {
+                Bitmap art;
+                if (!_thumbs.TryGetValue(s.Path, out art)) { Want(s.Path); return null; }
+                TouchThumb(s.Path);
+                return art;
+            };
+            Overview.Sounding = delegate (SetEntry s) { return Playing && SetEntry.SameSet(PlayingTag, s); };
+            Overview.OpenRequested += delegate (SetEntry s) { if (Activated != null) Activated(s); };
+            Overview.PlayRequested += delegate (SetEntry s) { if (PlayRequested != null) PlayRequested(s); };
+            Overview.PreviewRequested += delegate (SetEntry s) { if (PreviewRequested != null) PreviewRequested(s); };
+            Overview.PickRequested += delegate (SetEntry s) { if (SetPicked != null) SetPicked(s); };
             Overview.StateChanged += delegate
             {
                 if (OverviewStateChanged != null) OverviewStateChanged();
@@ -1349,11 +1370,11 @@ namespace AbletonManager
             bool starHot = OnHeadStar(e.Location);
             if (starHot != _headStarHot) { _headStarHot = starHot; Invalidate(); }
 
-            // A day with saves opens its projects, so it takes the hand as a tile does.
-            if (Overview.DayHot != _dayHot)
+            // What answers a click in the summary takes the hand as a tile does.
+            if (Overview.Hot != _overviewHot)
             {
-                _dayHot = Overview.DayHot;
-                Cursor = _dayHot || _hot >= 0 || starHot ? Cursors.Hand : Cursors.Default;
+                _overviewHot = Overview.Hot;
+                Cursor = _overviewHot || _hot >= 0 || starHot ? Cursors.Hand : Cursors.Default;
             }
 
             bool play, pin, tags;
@@ -1367,7 +1388,7 @@ namespace AbletonManager
                     PickNextSplash();
 
                 _hot = hot; _playHot = play; _pinHot = pin; _tagsHot = tags;
-                Cursor = hot >= 0 || starHot || _dayHot ? Cursors.Hand : Cursors.Default;
+                Cursor = hot >= 0 || starHot || _overviewHot ? Cursors.Hand : Cursors.Default;
                 AnimEngine.Register(this);
                 Invalidate();
             }
@@ -1386,6 +1407,8 @@ namespace AbletonManager
                         Tips.Zone(this, OnScreen(h.Star), PinnedFirst ? "Pinned are shown first" : "Show pinned first", "");
                 return;
             }
+            Rectangle zone; string text, keys;
+            if (hot < 0 && Overview.Hint(out zone, out text, out keys)) { Tips.Zone(this, OnScreen(zone), text, keys); return; }
             if (hot < 0 || hot >= _tiles.Count || _tiles[hot].IsNewProject) { Tips.Hide(this); return; }
 
             Tile t = _tiles[hot];
@@ -1410,7 +1433,7 @@ namespace AbletonManager
         {
             Tips.Hide(this);
             if (Overview.MouseLeave()) Invalidate();
-            if (_dayHot) { _dayHot = false; Cursor = Cursors.Default; }
+            if (_overviewHot) { _overviewHot = false; Cursor = Cursors.Default; }
             if (_headStarHot) { _headStarHot = false; Invalidate(); }
             if (_hot >= 0)
             {
@@ -1446,7 +1469,12 @@ namespace AbletonManager
             }
 
             _dayMenuAt = e.Location;              // where a day's menu opens, see ShowDay
-            if (e.Button == MouseButtons.Left && Overview.MouseDown(Content(e.Location))) return;
+            if (e.Button == MouseButtons.Left && Overview.MouseDown(Content(e.Location), e.Clicks))
+            {
+                _dragSet = Overview.Pressed;
+                _dragFrom = e.Location;
+                return;
+            }
 
             if (e.Button == MouseButtons.Left && OnHeadStar(e.Location))
             {
@@ -1462,6 +1490,8 @@ namespace AbletonManager
 
             if (e.Button == MouseButtons.Right)
             {
+                SetEntry over = hit < 0 ? Overview.SetAt(Content(e.Location)) : null;
+                if (over != null) { ShowMenu(over, e.Location); return; }
                 if (hit < 0 || _tiles[hit].IsNewProject) return;
                 // Past the selected ones the menu is of the tile under the cursor alone, and
                 // the selection says so.
@@ -1539,6 +1569,8 @@ namespace AbletonManager
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            // Not led away: a press on a render or a picture in the summary was a click.
+            if (_dragSet != null) Overview.Release();
             _dragSet = null;
             if (_draggingBar)
             {

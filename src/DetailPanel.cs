@@ -1215,25 +1215,7 @@ namespace AbletonManager
                 if (!Below(y + rowH))
                 {
                     Rectangle b = new Rectangle(Pad, y + (Math.Min(rowH, Sc(22)) - box) / 2, box, box);
-                    if (done)
-                    {
-                        Theme.FillRound(g, b, Sc(4), hot ? Theme.Text : Theme.TextDim);
-                        using (Pen pen = new Pen(Theme.Sunken, Sc(2)))
-                        {
-                            pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
-                            g.DrawLines(pen, new[] {
-                                new PointF(b.X + box * 0.25f, b.Y + box * 0.52f),
-                                new PointF(b.X + box * 0.43f, b.Y + box * 0.70f),
-                                new PointF(b.X + box * 0.76f, b.Y + box * 0.32f) });
-                        }
-                    }
-                    else
-                    {
-                        RectangleF ring = RectangleF.Inflate(b, -0.75f, -0.75f);
-                        using (System.Drawing.Drawing2D.GraphicsPath rp = Theme.Round(ring, Sc(4)))
-                        using (Pen pen = new Pen(hot ? Theme.Text : Theme.TextDim, 1.5f))
-                            g.DrawPath(pen, rp);
-                    }
+                    Chrome.PaintTick(g, b, done, hot, Theme.Sunken, Theme.Dpi);
                     int ty = y + Math.Max(0, (Sc(22) - TextRenderer.MeasureText(g, "Ag", Theme.FLabel).Height) / 2);
                     TextRenderer.DrawText(g, text, done ? StrikeFont() : Theme.FLabel,
                                           new Rectangle(textX, ty, textW, th),

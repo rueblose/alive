@@ -267,6 +267,30 @@ namespace AbletonManager
         {
             return n + " " + word + (n == 1 ? "" : "s");
         }
+
+        /// <summary>The box of a to-do. under — the colour it lies on, for the mark cut out of a
+        /// ticked one; k is the screen scale.</summary>
+        public static void PaintTick(Graphics g, Rectangle b, bool done, bool hot, Color under, float k)
+        {
+            float r = (float)Math.Round(4 * k);
+            Color ink = hot ? Theme.Text : Theme.TextDim;
+            if (done)
+            {
+                Theme.FillRound(g, b, r, ink);
+                using (Pen pen = new Pen(under, (float)Math.Round(2 * k)))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    g.DrawLines(pen, new[] {
+                        new PointF(b.X + b.Width * 0.25f, b.Y + b.Width * 0.52f),
+                        new PointF(b.X + b.Width * 0.43f, b.Y + b.Width * 0.70f),
+                        new PointF(b.X + b.Width * 0.76f, b.Y + b.Width * 0.32f) });
+                }
+                return;
+            }
+            using (GraphicsPath path = Theme.Round(RectangleF.Inflate(b, -0.75f, -0.75f), r))
+            using (Pen pen = new Pen(ink, 1.5f))
+                g.DrawPath(pen, path);
+        }
     }
 
     /// <summary>

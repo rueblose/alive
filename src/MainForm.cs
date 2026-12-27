@@ -995,9 +995,11 @@ namespace AbletonManager
                 _settings.Save();
             };
             _home.Overview.Open = _settings.OverviewOpen;
+            _home.Overview.Tab = _settings.OverviewTab;
             _home.OverviewStateChanged += delegate
             {
                 _settings.OverviewOpen = _home.Overview.Open;
+                _settings.OverviewTab = _home.Overview.Tab;
                 _settings.Save();
             };
             _home.PinnedFirst = _settings.PinnedFirst;
@@ -1018,6 +1020,7 @@ namespace AbletonManager
             _home.SetPicked += NavigateToSet;          // a project from a day of the year of work
             _home.NotesRequested += EditNotes;
             _home.BulkMenuRequested += BulkRowMenu;
+            _home.PreviewRequested += OpenPreview;
             _home.SelectionChanged += delegate { OnSelectionChanged(); };
             _home.NewProjectRequested += delegate { NewProject(); };
 
@@ -3814,9 +3817,10 @@ namespace AbletonManager
             }
         }
 
-        void OpenPreview()
+        void OpenPreview() { OpenPreview(SelectedSet()); }
+
+        void OpenPreview(SetEntry s)
         {
-            SetEntry s = SelectedSet();
             if (s == null) return;
             if (!File.Exists(s.Path))
             {

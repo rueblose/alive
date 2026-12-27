@@ -61,6 +61,7 @@ namespace AbletonManager
 
         /// <summary>Whether the summary above the project list is expanded.</summary>
         public bool OverviewOpen = true;
+        public int OverviewTab;                // Continue, To do or Renders — see OverviewSide.cs
         /// <summary>Sections of the set panel folded shut by their heading: "versions",
         /// "samples", "plugins", comma-separated.</summary>
         public string CollapsedSections = "";
@@ -280,6 +281,7 @@ namespace AbletonManager
                     else if (key == "jumpremoved") s.JumpRemoved = val;
                     else if (key == "collections") s.Collections = FilterCollection.WithoutExample(val);
                     else if (key == "overviewopen") s.OverviewOpen = val == "1";
+                    else if (key == "overviewtab") int.TryParse(val, out s.OverviewTab);
                     else if (key == "collapsedsections") s.CollapsedSections = val;
                     else if (key == "noglass") s.DisableGlass = val == "1";
                     else if (key == "smoothscroll") s.SmoothScroll = val == "1";
@@ -380,6 +382,7 @@ namespace AbletonManager
                 sb.Append("jumpremoved=").AppendLine(JumpRemoved);
                 sb.Append("collections=").AppendLine(Collections);
                 sb.Append("overviewopen=").AppendLine(OverviewOpen ? "1" : "0");
+                sb.Append("overviewtab=").AppendLine(OverviewTab.ToString());
                 if (CollapsedSections.Length > 0) sb.Append("collapsedsections=").AppendLine(CollapsedSections);
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");
                 sb.Append("hints=").AppendLine(Hints ? "1" : "0");

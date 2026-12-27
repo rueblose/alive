@@ -59,6 +59,11 @@ namespace AbletonManager
         /// </summary>
         public bool HasRenders;
 
+        /// <summary>The render the play button plays: the one picked by hand, otherwise the
+        /// freshest. null until the scan has been through the folders, as with
+        /// HasRenders.</summary>
+        public RenderFile LastRender;
+
         /// <summary>
         /// The names of the files that really can be previewed (the same selection as
         /// RenderScan.Find uses — Samples and Live's housekeeping folders do not count) — so
@@ -283,6 +288,9 @@ namespace AbletonManager
     {
         const int CacheVersion = 11;  // 11: the paths and sizes of the samples a set plays
 
+        /// <summary>The folders have been searched for renders at least once in this run.</summary>
+        public volatile bool RendersKnown;
+
         volatile List<SetEntry> _sets = new List<SetEntry>();
 
         /// <summary>
@@ -428,6 +436,7 @@ namespace AbletonManager
                     for (int i = 0; i < renders.Count; i++) names[i] = renders[i].Name;
                     e.RenderNames = names;
                     e.HasRenders = names.Length > 0;
+                    e.LastRender = names.Length > 0 ? renders[0] : null;
                 });
             }
             catch (OperationCanceledException) { }
@@ -437,6 +446,7 @@ namespace AbletonManager
             Activity known = History.Total > 0 ? History : Activity.LoadCache();
             Activity activity = WeighProjects(fresh, po, cancel, known);
 
+            RendersKnown = true;
             _sets = fresh;                 // <- from here the catalog is visible to the interface whole
             History = activity;
             activity.SaveCache();

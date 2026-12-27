@@ -20,7 +20,7 @@ namespace AbletonManager
     /// ProjectIndex, and the summary is recomputed only when the list there has been swapped (a
     /// scan publishes a new one — see ProjectIndex.Sets).
     /// </summary>
-    public sealed class OverviewPanel
+    public sealed partial class OverviewPanel
     {
         public ProjectIndex Index;
 
@@ -64,11 +64,10 @@ namespace AbletonManager
         const int CellMax = 14;
 
         /// <summary>
-        /// The panel takes two thirds of the width. Across the full width a tile stretched into
-        /// a six-to-one strip: the caption presses against the left edge, half a card of
-        /// emptiness on the right, and the whole block reads as having come apart. The right
-        /// third is deliberately free — something will turn up for it, and until then air is
-        /// better than stretching.
+        /// The numbers and the calendar take two thirds of the width. Across the full width a
+        /// tile stretched into a six-to-one strip: the caption presses against the left edge,
+        /// half a card of emptiness on the right, and the whole block reads as having come
+        /// apart. The right third is for going on with the work — see OverviewSide.cs.
         /// </summary>
         int ContentWidth(int width)
         {
@@ -148,6 +147,8 @@ namespace AbletonManager
         /// </summary>
         public int Layout(int width, int top)
         {
+            _width = width;
+            _top = top;
             _cards.Clear();
             _cardLabel.Clear();
             _cardValue.Clear();
@@ -171,6 +172,7 @@ namespace AbletonManager
 
             if (!Open)
             {
+                _zones.Clear();
                 Bounds = new Rectangle(0, top, w, headH);
                 return Bounds.Bottom;
             }
@@ -184,7 +186,10 @@ namespace AbletonManager
                                     TextRenderer.MeasureText("Ag", Theme.FLabel).Height);
             y = _splash.Bottom;
 
-            Bounds = new Rectangle(0, top, w, y - top);
+            int side = w + Sc(16);
+            y = Math.Max(y, LayoutSide(side, width - side, top, _cards[0].Y, _grid.Bottom));
+
+            Bounds = new Rectangle(0, top, width, y - top);
             return Bounds.Bottom;
         }
 
@@ -281,6 +286,7 @@ namespace AbletonManager
             PaintGrid(g, dy);
             Chrome.DrawText(g, _hover.Length > 0 ? _hover : Footer(), Theme.FLabel,
                             Shift(_splash, dy), Theme.TextDim, Chrome.CellLeft);
+            PaintSide(g, owner, dy);
         }
 
         /// <summary>
@@ -449,6 +455,8 @@ namespace AbletonManager
         {
             bool was = _headHot;
             string wasHover = _hover;
+            int wasZone = _hotZone;
+            _hotZone = ZoneAt(p);
 
             _headHot = _toggle.Contains(p);
             _hover = "";
@@ -459,7 +467,7 @@ namespace AbletonManager
                 _hover = (n == 0 ? "nothing saved" : n + (n == 1 ? " save" : " saves"))
                        + "  ·  " + Date(_hoverDay);
             }
-            return was != _headHot || wasHover != _hover;
+            return was != _headHot || wasHover != _hover || wasZone != _hotZone;
         }
 
         /// <summary>The calendar day at the point, or default(DateTime) off the grid.</summary>
@@ -470,23 +478,30 @@ namespace AbletonManager
             return day >= _gridFrom && day <= _gridTo ? day : default(DateTime);
         }
 
-        /// <summary>The cursor is on a day a click opens — one with saves on it.</summary>
-        public bool DayHot
+        /// <summary>The cursor is on something a click answers: a day with saves on it, or a
+        /// part of the block on the right.</summary>
+        public bool Hot
         {
-            get { return _hoverDay != default(DateTime) && Index != null && Index.History.SavesOn(_hoverDay) > 0; }
+            get
+            {
+                return _hotZone >= 0
+                    || _hoverDay != default(DateTime) && Index != null && Index.History.SavesOn(_hoverDay) > 0;
+            }
         }
 
         public bool MouseLeave()
         {
-            if (!_headHot && _hover.Length == 0) return false;
-            _headHot = false; _hover = ""; _hoverDay = default(DateTime);
+            if (!_headHot && _hover.Length == 0 && _hotZone < 0) return false;
+            _hotZone = -1; _headHot = false; _hover = ""; _hoverDay = default(DateTime);
             return true;
         }
 
         /// <summary>true means the click was ours and there is nowhere further to carry
         /// it.</summary>
-        public bool MouseDown(Point p)
+        public bool MouseDown(Point p, int clicks)
         {
+            if (SideDown(p, clicks)) return true;
+
             DateTime day = DayUnder(p);
             if (day != default(DateTime) && Index.History.SavesOn(day) > 0)
             {
@@ -585,6 +600,7 @@ namespace AbletonManager
         public void Dispose()
         {
             if (_gridCache != null) { _gridCache.Dispose(); _gridCache = null; }
+            DisposeSide();
         }
     }
 }

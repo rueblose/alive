@@ -39,6 +39,11 @@ Above the tiles is your year in Live: the days you worked, your current streak a
 hour you usually start, and how much the whole library weighs. Click a day to see which projects
 you saved on it.
 
+Next to it is where to go on from, in three tabs. **Continue** is the project you worked on last,
+with its open to-dos and a button into Live. **To do** gathers the open to-dos (`[ ]` in a note) of
+every project, to tick right there. **Renders** plays the latest renders; drag one into Live to use
+it. The block needs a window about 900 pixels wide.
+
 ### Sets
 
 <img src="docs/img/sets.png" alt="Sets list with the project panel">
