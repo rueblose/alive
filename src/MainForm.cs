@@ -1014,6 +1014,7 @@ namespace AbletonManager
         /// <summary>What every glyph button is, and the key that does the same.</summary>
         void SetTips()
         {
+            Tips.Set(_search, "Search in this tab. Everything at once: Ctrl+K", "Ctrl+F");
             Tips.Set(_dice, "Pick a random set", "");
             Tips.Set(_filtersBtn, delegate { return SamplesDomain ? "Choose what to show" : "Filters"; }, "F");
             Tips.Set(_statBtn, "Library map: every project as a dot", "");
@@ -1179,6 +1180,7 @@ namespace AbletonManager
             if (Narrow && !Tiles)
                 MoreItem(m, _panelOpen ? "Hide details panel" : "Show details panel", "", TogglePanel);
             if (SetsDomain) MoreItem(m, "Pick a random set", "", delegate { RollDiceFace(); RollRandomSet(); });
+            MoreItem(m, "Search everything…", "Ctrl+K", ShowPalette);
             MoreItem(m, "Library map", "", RequestStat);
             m.Items.Add(new ToolStripSeparator());
             MoreItem(m, SamplesDomain ? "Sample folders…" : "Project folders…", "Shift+F",
@@ -1787,8 +1789,9 @@ namespace AbletonManager
             // one does not light it again tomorrow.
             if (_settingsBtn.Dot)
             {
-                _settingsBtn.Dot = false;
+                _settingsBtn.Dot = _moreBtn.Dot = false;
                 _settingsBtn.Invalidate();
+                _moreBtn.Invalidate();
                 // Written down here and not only where the button in the dialog is pressed:
                 // otherwise the background check would find the same release tomorrow and light
                 // the dot again for somebody who has already looked.
@@ -1872,6 +1875,8 @@ namespace AbletonManager
                 if (step != 0 && _list.MoveSelection(step, true)) return true;
             }
             if (keyData == Keys.Down && _search.Box.Focused) { IntoResults(); return true; }
+
+            if (keyData == (Keys.Control | Keys.K)) { ShowPalette(); return true; }
 
             // In a search field with text in it the key belongs to the text.
             if (!_search.Box.Focused || _search.Box.Text.Length == 0)
@@ -4092,6 +4097,20 @@ namespace AbletonManager
             if (!_rPlayerTrack.IsEmpty) Invalidate(_rPlayerTrack);
         }
 
+        /// <summary>The search and the filters give way to a set asked for by name. The tags
+        /// hidden for good stay hidden unless it is they that hide it.</summary>
+        void LetThrough(SetEntry target)
+        {
+            List<string> hidden = new List<string>(_filter.HiddenTags);
+            _filter.Clear();
+            _filter.HiddenTags.AddRange(hidden);
+            if (!_filter.Matches(target)) _filter.HiddenTags.Clear();
+            _search.Box.Text = "";
+            RememberHiddenTags();
+            UpdateFiltersButton();
+            Refill();
+        }
+
         void NavigateToSet(SetEntry target)
         {
             if (target == null) return;
@@ -4112,13 +4131,7 @@ namespace AbletonManager
                         break;
                     }
                 }
-                if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
-                {
-                    _search.Box.Text = "";
-                    _filter.Clear(); RememberHiddenTags();
-                    UpdateFiltersButton();
-                    Refill();
-                }
+                if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty)) LetThrough(target);
                 _home.Select(target);
             }
             else
@@ -4133,13 +4146,7 @@ namespace AbletonManager
                         break;
                     }
                 }
-                if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty))
-                {
-                    _search.Box.Text = "";
-                    _filter.Clear(); RememberHiddenTags();
-                    UpdateFiltersButton();
-                    Refill();
-                }
+                if (!found && (_search.Box.Text.Length > 0 || !_filter.IsEmpty)) LetThrough(target);
                 _list.SelectRow(delegate (RowData r)
                 {
                     SetEntry s = r.Tag as SetEntry;
@@ -4560,8 +4567,9 @@ namespace AbletonManager
                         if (string.Equals(_settings.SeenUpdate, r.Version, StringComparison.Ordinal)) return;
 
                         _dotVersion = r.Version;
-                        _settingsBtn.Dot = true;
+                        _settingsBtn.Dot = _moreBtn.Dot = true;
                         _settingsBtn.Invalidate();
+                        _moreBtn.Invalidate();
                     });
                 }
                 catch { }

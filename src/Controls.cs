@@ -1275,6 +1275,7 @@ namespace AbletonManager
         public readonly GlassTextBox Box = new GlassTextBox();
         public string Glyph;      // an optional glyph on the left
         public bool ShowClear;    // a cross on the right while the field has text — it clears it
+        public bool CueAlways;    // the placeholder stays under the caret until something is typed
 
         /// <summary>A glyph button in that same left slot: a click on it does not place the
         /// caret but calls IconLeftClicked (the calendar on date fields).</summary>
@@ -1587,7 +1588,7 @@ namespace AbletonManager
                 _scroll = 0;
                 // We do not show the placeholder while focused: next to the caret it reads as
                 // text already typed that for some reason will not delete.
-                if (!_focused && !string.IsNullOrEmpty(Cue))
+                if ((!_focused || CueAlways) && !string.IsNullOrEmpty(Cue))
                     Chrome.DrawText(g, Cue, Font, textRect, Theme.TextDim, TextFlags);
             }
             else

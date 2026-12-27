@@ -176,7 +176,10 @@ namespace AliveTools
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr param);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wp, string lp);
-        const uint WM_SETTEXT = 0x000C;
+        const uint WM_SETTEXT = 0x000C, GW_ENABLEDPOPUP = 6;
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetWindow(IntPtr h, uint what);
 
         /// <summary>
         /// Type into the window's text field without a keyboard: the first EDIT child gets the
@@ -441,7 +444,10 @@ namespace AliveTools
                 for (int i = 0; i < clicks.Count; i++)
                 {
                     IntPtr over = ModalOf(p, hwnd);
-                    if (kinds[i] == Kind.Text) SetText(over != IntPtr.Zero ? over : hwnd, texts[i]);
+                    // Text goes into whatever the program has opened last: a window that is not
+                    // modal (search everything) is not in the way of the main one's clicks.
+                    if (kinds[i] == Kind.Text)
+                        SetText(over != IntPtr.Zero ? over : GetWindow(hwnd, GW_ENABLEDPOPUP), texts[i]);
                     else if (kinds[i] == Kind.Key) PressKey(over != IntPtr.Zero ? over : hwnd, texts[i]);
                     else if (kinds[i] == Kind.Hover)
                     {
