@@ -1262,6 +1262,7 @@ namespace AbletonManager
                     for (int i = 0; i < _tileHoverFactors.Length; i++) _tileHoverFactors[i] = 0f;
                 }
                 HomeStore.TogglePin(s.Path);
+                MetaSync.PinsShown();
                 RebuildTransition();
                 return;
             }
@@ -1342,6 +1343,7 @@ namespace AbletonManager
                     for (int i = 0; i < _tileHoverFactors.Length; i++) _tileHoverFactors[i] = 0f;
                 }
                 HomeStore.TogglePin(s.Path);
+                MetaSync.PinsShown();
                 RebuildTransition();
             };
             m.Items.Add(pin);

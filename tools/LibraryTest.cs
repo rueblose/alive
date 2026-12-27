@@ -1226,6 +1226,7 @@ namespace AliveTools
         static void Texts()
         {
             PinStaysPut();
+            OwnPinIsNotNews();
             PluginCountInLog();
             VersionTimes();
             PreviewCounts();
@@ -1288,6 +1289,39 @@ namespace AliveTools
                 if (old != null && HomeStore.IsPinned(old.Path)) HomeStore.TogglePin(old.Path);
                 m.Dispose();
             }
+        }
+
+        /// <summary>
+        /// home.cfg is watched for the phone's pins, and the window's own star writes the same
+        /// file: that must not rebuild the list half a second later, while a pin from another
+        /// process still has to.
+        /// </summary>
+        static void OwnPinIsNotNews()
+        {
+            const string path = @"C:\nowhere\Own Project\own.als";
+            typeof(MetaSync).GetField("_watch", Any | BindingFlags.Static).SetValue(null, null);
+            using (Form f = new Form())
+            {
+                IntPtr handle = f.Handle;
+                int refreshes = 0;
+                MetaSync.Start(f, delegate { refreshes++; });
+                HomeStore.TogglePin(path);
+                MetaSync.PinsShown();
+                Pump(1000);
+                Check(refreshes == 0, "texts: the window's own star rebuilds the list");
+                File.AppendAllText(Path.Combine(Settings.Dir, "home.cfg"), "pin=C:\\nowhere\\Phone Project\\p.als\r\n");
+                Pump(1000);
+                Check(refreshes == 1, "texts: a pin made on the phone does not reach the list");
+                Check(HomeStore.IsPinned(@"C:\nowhere\Phone Project\p.als"), "texts: a pin made on the phone is not read");
+                foreach (string pin in HomeStore.Pins) HomeStore.TogglePin(pin);
+                ((IDisposable)typeof(MetaSync).GetField("_watch", Any | BindingFlags.Static).GetValue(null)).Dispose();
+            }
+        }
+
+        static void Pump(int ms)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(5); }
         }
 
         /// <summary>

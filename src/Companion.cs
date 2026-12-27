@@ -327,6 +327,21 @@ namespace AbletonManager
     {
         static FileSystemWatcher _watch;
         static System.Threading.Timer _debounce;
+        static volatile bool _notes;        // notes.cfg is among what changed
+        static string _shownPins;
+
+        static string PinsText()
+        {
+            try { return File.ReadAllText(Path.Combine(Settings.Dir, "home.cfg")); }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// The window has just changed a pin itself and shows it already. The watcher does not
+        /// tell its own window's writes from the phone's: half a second after every star the
+        /// whole list was built anew and thrown to the top, the selection with it.
+        /// </summary>
+        public static void PinsShown() { _shownPins = PinsText(); }
 
         public static void Start(Control ui, MethodInvoker refresh)
         {
@@ -347,6 +362,11 @@ namespace AbletonManager
                         if (ui.IsDisposed || !ui.IsHandleCreated) return;
                         ui.BeginInvoke((MethodInvoker)delegate
                         {
+                            bool notes = _notes;
+                            _notes = false;
+                            string pins = PinsText();
+                            if (!notes && pins != null && pins == _shownPins) return;
+                            _shownPins = pins;
                             ProjectMeta.Reload();
                             HomeStore.Reload();
                             refresh();
@@ -362,6 +382,7 @@ namespace AbletonManager
         static void Touched(string name)
         {
             string n = (name ?? "").ToLowerInvariant();
+            if (n == "notes.cfg") _notes = true;
             if (n == "notes.cfg" || n == "home.cfg") _debounce.Change(500, Timeout.Infinite);
         }
     }

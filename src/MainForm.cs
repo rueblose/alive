@@ -1359,7 +1359,7 @@ namespace AbletonManager
             MobileServer.Apply(_settings);
             // Tags, notes and pins can now change from the phone too — possibly from the
             // background process, which writes the files behind this window's back.
-            MetaSync.Start(this, delegate { Refill(); });
+            MetaSync.Start(this, RefillPreservingView);
 
             if (_settings.IsFirstRun) { if (EditFolders(false, false)) { FlushPending(); return; } }
             StartScan(false);
@@ -3465,6 +3465,7 @@ namespace AbletonManager
             HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (SetEntry s in sets)
                 if (done.Add(s.Path) && HomeStore.IsPinned(s.Path) != pinned) HomeStore.TogglePin(s.Path);
+            MetaSync.PinsShown();
             RefreshPins();
         }
 
@@ -3654,6 +3655,7 @@ namespace AbletonManager
         {
             if (s == null) return;
             HomeStore.TogglePin(s.Path);
+            MetaSync.PinsShown();
             RefreshPins();
             if (_home.Visible) _home.RebuildTransition();
         }
