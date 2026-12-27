@@ -1989,28 +1989,6 @@ namespace AbletonManager
             return m;
         }
 
-        /// <summary>An item that opens a menu of its own, dressed as its parent: a submenu
-        /// does not take the renderer and the font by itself.</summary>
-        public static ToolStripMenuItem Sub(ContextMenuStrip m, string text)
-        {
-            ToolStripMenuItem it = new ToolStripMenuItem(text);
-            ToolStripDropDownMenu d = (ToolStripDropDownMenu)it.DropDown;
-            DarkRenderer renderer = new DarkRenderer();
-            d.Renderer = renderer;
-            d.BackColor = Theme.SolidSurface;
-            d.ForeColor = Theme.Text;
-            d.Font = Theme.FButton;
-            d.ShowImageMargin = false;
-            d.ShowCheckMargin = true;
-            d.Opened += delegate
-            {
-                renderer.SystemCorners = Glass.RoundPopup(d.Handle, Theme.Hairline);
-                if (!renderer.SystemCorners) RoundCorners(d);
-            };
-            m.Items.Add(it);
-            return it;
-        }
-
         /// <summary>
         /// We round the menu with the same radius as the compact cards elsewhere in the
         /// interface — otherwise against a uniformly rounded background it sticks out with

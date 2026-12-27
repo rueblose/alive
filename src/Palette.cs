@@ -410,7 +410,7 @@ namespace AbletonManager
             Command(all, "Sample folders", "", "add scan roots", delegate { EditFolders(true, false); });
             Command(all, "Library map", "", "stat nebula statistics", RequestStat);
             Command(all, "Keyboard shortcuts", "F1", "help keys", ShowHelp);
-            Command(all, "All filters", "", "conditions window", delegate
+            Command(all, "Filters", "", "all conditions window", delegate
             {
                 if (!SetsDomain) _mode.SelectedIndex = ModeSets;
                 EditFilters();

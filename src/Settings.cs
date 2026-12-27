@@ -54,7 +54,7 @@ namespace AbletonManager
 
         /// <summary>Saved collections: conditions of the sets filter under a name, see
         /// FilterCollection.</summary>
-        public string Collections = FilterCollection.Default;
+        public string Collections = "";
 
         /// <summary>Whether the summary above the project list is expanded.</summary>
         public bool OverviewOpen = true;
@@ -271,7 +271,7 @@ namespace AbletonManager
                     else if (key == "columnssorted") s.ColumnsSorted = val == "1";
                     else if (key == "pinnedfirst") s.PinnedFirst = val == "1";
                     else if (key == "hiddentags") s.HiddenTags = val;
-                    else if (key == "collections") s.Collections = val;
+                    else if (key == "collections") s.Collections = FilterCollection.WithoutExample(val);
                     else if (key == "overviewopen") s.OverviewOpen = val == "1";
                     else if (key == "collapsedsections") s.CollapsedSections = val;
                     else if (key == "noglass") s.DisableGlass = val == "1";

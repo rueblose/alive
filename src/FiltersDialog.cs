@@ -46,6 +46,22 @@ namespace AbletonManager
         readonly PillToggle _previewHasRenders = new PillToggle();
         readonly PillToggle _previewNoRenders = new PillToggle();
         readonly GlassButton _reset = new GlassButton();
+
+        // The saved collections, a pill each. The row is there only when something is saved.
+        readonly List<SavedPill> _saved = new List<SavedPill>();
+        bool _loading;
+
+        sealed class SavedPill : PillToggle
+        {
+            public FilterCollection What;
+
+            // A right click opens the menu and must not pick the collection on the way.
+            protected override void OnClick(EventArgs e)
+            {
+                MouseEventArgs m = e as MouseEventArgs;
+                if (m == null || m.Button == MouseButtons.Left) base.OnClick(e);
+            }
+        }
         readonly GlassButton _apply = new GlassButton();
 
         /// <summary>
@@ -195,6 +211,63 @@ namespace AbletonManager
             Collect();
         }
 
+        /// <summary>The collections to offer at the top, and what deletes one of them by
+        /// name.</summary>
+        public void SetSaved(List<FilterCollection> all, Action<string> delete)
+        {
+            foreach (FilterCollection c in all)
+            {
+                SavedPill p = new SavedPill();
+                p.What = c;
+                p.Text = c.Name;
+                p.FitToText();
+                p.CheckedChanged += delegate { if (!_loading) Pick(p); };
+                p.MouseUp += delegate (object s, MouseEventArgs e)
+                {
+                    if (e.Button != MouseButtons.Right) return;
+                    ContextMenuStrip m = DarkMenu.Create();
+                    m.Items.Add("Delete collection").Click += delegate
+                    {
+                        delete(p.What.Name);
+                        _saved.Remove(p);
+                        Controls.Remove(p);
+                        LayoutRows();
+                    };
+                    m.Show(p, e.Location);
+                };
+                Tips.Set(p, "Right-click to delete", "");
+                _saved.Add(p);
+                Controls.Add(p);
+            }
+            MarkSaved();
+            LayoutRows();
+        }
+
+        /// <summary>A second click takes the collection off, all but the tags that were hidden
+        /// besides it.</summary>
+        void Pick(SavedPill p)
+        {
+            SetFilter rest = FilterCollection.Hidden(Saved(), _filter);
+            Fill(p.Checked ? p.What.Over(rest) : rest);
+        }
+
+        List<FilterCollection> Saved()
+        {
+            List<FilterCollection> all = new List<FilterCollection>();
+            foreach (SavedPill p in _saved) all.Add(p.What);
+            return all;
+        }
+
+        void MarkSaved()
+        {
+            if (_saved.Count == 0) return;
+            FilterCollection cur = FilterCollection.Current(Saved(), _filter);
+            bool was = _loading;
+            _loading = true;
+            foreach (SavedPill p in _saved) p.Checked = p.What == cur;
+            _loading = was;
+        }
+
         // Our own placeholder rather than the system EM_SETCUEBANNER — see the comment on
         // FieldBox.Cue.
         static void Cue(FieldBox f, string text) { f.Cue = text; f.Invalidate(); }
@@ -284,6 +357,7 @@ namespace AbletonManager
 
         void Collect()
         {
+            if (_loading) return;
             _filter.From = SetFilter.ParseDate(_from.Box.Text, false);
             _filter.To = SetFilter.ParseDate(_to.Box.Text, true);
 
@@ -332,6 +406,7 @@ namespace AbletonManager
                 }
 
             UpdateFacets();
+            MarkSaved();
             Invalidate();
             if (Changed != null) Changed();
         }
@@ -446,22 +521,39 @@ namespace AbletonManager
             _previewNoRenders.Enabled = countNoRenders > 0 || _previewNoRenders.Checked;
         }
 
-        void ResetAll()
+        void ResetAll() { Fill(new SetFilter()); }
+
+        /// <summary>Put these conditions into the fields, all at once: the list behind is
+        /// filled anew one time and not once per field.</summary>
+        void Fill(SetFilter f)
         {
-            _filter.WithinDays = _filter.OlderDays = -1;
-            _from.Box.Text = ""; _to.Box.Text = "";
-            _bpmMin.Box.Text = ""; _bpmMax.Box.Text = "";
-            _tracksMin.Box.Text = ""; _tracksMax.Box.Text = "";
-            _pluginsMin.Box.Text = ""; _pluginsMax.Box.Text = "";
-            _pluginsMissing.Checked = false;
-            _pluginsAll.Checked = false;
-            _versions.SetSelected(new int[0]);
-            _roots.SetSelected(new int[0]);
-            _scales.SetSelected(new int[0]);
-            _tags.SetSelected(new int[0]);
-            _hidden.SetSelected(new int[0]);
-            _complete.Checked = false; _missing.Checked = false; _unreadable.Checked = false;
-            _previewHasRenders.Checked = false; _previewNoRenders.Checked = false;
+            _loading = true;
+            try
+            {
+                _from.Box.Text = SetFilter.FormatDate(f.From);
+                _to.Box.Text = SetFilter.FormatDate(f.To);
+                _bpmMin.Box.Text = SetFilter.FormatCount(f.BpmMin);
+                _bpmMax.Box.Text = SetFilter.FormatCount(f.BpmMax);
+                _tracksMin.Box.Text = SetFilter.FormatCount(f.TracksMin);
+                _tracksMax.Box.Text = SetFilter.FormatCount(f.TracksMax);
+                _pluginsMin.Box.Text = SetFilter.FormatCount(f.PluginsMin);
+                _pluginsMax.Box.Text = SetFilter.FormatCount(f.PluginsMax);
+                _pluginsMissing.Checked = f.PluginsMissingOnly;
+                _pluginsAll.Checked = f.PluginsAllInstalled;
+                _versions.SetSelected(IndexesOf(_versions.Options, f.Versions));
+                _roots.SetSelected(IndexesForValues(_rootValues, f.KeyRoots));
+                _scales.SetSelected(IndexesForValues(_scaleValues, f.KeyScales));
+                _tags.SetSelected(IndexesOf(_tags.Options, f.Tags));
+                _hidden.SetSelected(IndexesOf(_hidden.Options, f.HiddenTags));
+                _complete.Checked = f.FilesComplete;
+                _missing.Checked = f.FilesMissing;
+                _unreadable.Checked = f.FilesUnreadable;
+                _previewHasRenders.Checked = f.PreviewHasRenders;
+                _previewNoRenders.Checked = f.PreviewNoRenders;
+                _filter.WithinDays = f.WithinDays;
+                _filter.OlderDays = f.OlderDays;
+            }
+            finally { _loading = false; }
             Collect();
             LayoutRows();
         }
@@ -490,6 +582,19 @@ namespace AbletonManager
                 int ch = Sc(Theme.ControlH);
                 int y = Sc(72);   // with no explanatory line the first row has enough of a gap from the heading
                 int rowGap = Sc(14);
+
+                if (_saved.Count > 0)
+                {
+                    Label("Saved", pad, y, labelW);
+                    int sx = left;
+                    foreach (SavedPill p in _saved)
+                    {
+                        if (sx > left && sx + p.Width > right) { sx = left; y += ch + Sc(8); }
+                        p.SetBounds(sx, y, Math.Min(p.Width, fieldW), ch);
+                        sx += p.Width + Sc(8);
+                    }
+                    y += ch + rowGap;
+                }
 
                 // date
                 int half = (fieldW - Sc(10)) / 2;

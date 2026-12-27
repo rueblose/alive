@@ -3350,6 +3350,7 @@ namespace AbletonManager
             using (FiltersDialog d = new FiltersDialog(_filter, _index.Sets, _versions,
                                                        _search.Box.Text.Trim(), _settings.GroupByFolder))
             {
+                d.SetSaved(FilterCollection.Parse(_settings.Collections), DeleteCollection);
                 // The filters apply live: while the window is open, the list and the "N shown"
                 // counter behind it change before one's eyes, and the button at the bottom
                 // simply closes.

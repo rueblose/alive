@@ -467,7 +467,7 @@ namespace AbletonManager
                 Key("F1", "Toggle this help dialog"),
                 Key("Ctrl 1 .. 4", "Home / Sets / Plugins / Samples"),
                 Key("Ctrl K", "Search everything: projects, plugins, samples, commands"),
-                Key("F", "Filters and collections"),
+                Key("F", "Filters"),
                 Key("Shift F", "Open scan folders window"),
                 Key("Ctrl F", "Focus search field"),
                 Key("↓", "From the search field into the results"),
