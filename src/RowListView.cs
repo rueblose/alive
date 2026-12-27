@@ -231,6 +231,44 @@ namespace AbletonManager
         /// </summary>
         public Func<RowData, string> DragFilePath;
 
+        /// <summary>The hint for a cell — the exact time behind "Yesterday". Null or empty when
+        /// there is nothing to add.</summary>
+        public Func<RowData, Column, string> CellTip;
+
+        /// <summary>What is under the cursor, as a hint (see Tips).</summary>
+        void ShowTip(Point p, int idx)
+        {
+            if (p.Y < HeaderHeight)
+            {
+                if (OnHeaderPin(p))
+                    Tips.Zone(this, PinRect(0, HeaderHeight), PinnedFirst ? "Pinned are shown first" : "Show pinned first", "");
+                else Tips.Hide(this);
+                return;
+            }
+            if (idx < 0 || idx >= _rows.Count) { Tips.Hide(this); return; }
+
+            int top = HeaderHeight + idx * RowHeight - ScrollY;
+            RowData row = _rows[idx];
+            if (ShowPinIndicator && PinTip.Length > 0 && PinRect(top, RowHeight).Contains(p))
+                Tips.Zone(this, PinRect(top, RowHeight), row.Pinned ? UnpinTip : PinTip, PinKeys);
+            else if (ShowPlayButton && row.CanPlay && PlayRect(top, RowHeight).Contains(p))
+                Tips.Zone(this, PlayRect(top, RowHeight),
+                          Playing && ReferenceEquals(PlayingTag, row.Tag) ? "Pause" : "Listen", "Space");
+            else
+            {
+                int c = CellTip != null ? ColumnAt(p.X) : -1;
+                string tip = c >= 0 ? CellTip(row, _columns[c]) : null;
+                if (string.IsNullOrEmpty(tip)) { Tips.Hide(this); return; }
+                int[] widths = ComputeWidths();
+                int x = c == 0 ? LeftX : ColX(widths, c);
+                Tips.Zone(this, new Rectangle(x, top + RowHeight / 4, widths[c], RowHeight / 2), tip, "");
+            }
+        }
+
+        /// <summary>What the star does: it pins a project in the catalog and picks the main
+        /// render in the player.</summary>
+        public string PinTip = "", UnpinTip = "", PinKeys = "";
+
         /// <summary>The column that gets RowData.Indent. The sets name column can be dragged to
         /// any place, so "the first column" would not do.</summary>
         public string IndentColumn = "Set";
@@ -844,6 +882,7 @@ namespace AbletonManager
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            Tips.Hide(this);
             bool isShift = (ModifierKeys & Keys.Shift) == Keys.Shift;
             if (isShift)
             {
@@ -1055,6 +1094,7 @@ namespace AbletonManager
                 if (headPin != _headPinHot) { _headPinHot = headPin; Invalidate(); }
                 if (_hot != -1 || _playHot != -1 || _pinHot != -1 || _tagsHot != -1)
                 { _hot = -1; _playHot = -1; _pinHot = -1; _tagsHot = -1; Invalidate(); }
+                ShowTip(e.Location, -1);
                 return;
             }
             if (_headPinHot) { _headPinHot = false; Invalidate(); }
@@ -1082,6 +1122,7 @@ namespace AbletonManager
                 AnimEngine.Register(this);
                 Invalidate();
             }
+            ShowTip(e.Location, idx);
             base.OnMouseMove(e);
         }
 
@@ -1185,6 +1226,7 @@ namespace AbletonManager
 
         protected override void OnMouseLeave(EventArgs e)
         {
+            Tips.Hide(this);
             if (_hot != -1 || _playHot != -1 || _pinHot != -1 || _countHot != -1
                 || _tagsHot != -1 || _headPinHot)
             {
@@ -1232,6 +1274,7 @@ namespace AbletonManager
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            Tips.Hide(this);
             Focus();
 
             // Remembered on the first press of a possible double click: the first press itself
@@ -1391,7 +1434,7 @@ namespace AbletonManager
             // drag.
             if (idx >= 0 && e.Button == MouseButtons.Left && DragFilePath != null)
             {
-                _rowDragIdx = idx;
+                _rowDragIdx = _marked.Count > 0 ? -1 : idx;
                 _rowDragStart = e.Location;
             }
 

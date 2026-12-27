@@ -990,7 +990,7 @@ namespace AbletonManager
                 t.HasPlay = sets[i].HasRenders;
 
                 string date = t.Set.Modified == default(DateTime)
-                    ? "" : t.Set.Modified.ToLocalTime().ToString("yyyy-MM-dd");
+                    ? "" : Dates.Short(t.Set.Modified);
                 string place = t.Set.Place;
                 t.Subtitle = place.Length > 0 ? date + "   ·   " + place : date;
 
@@ -1103,8 +1103,40 @@ namespace AbletonManager
             return false;
         }
 
+        // A tile pressed and led away: its render goes with the cursor, straight into a track in
+        // Live — or into any other program that takes files.
+        SetEntry _dragSet;
+        Point _dragFrom;
+
+        bool DragRender(MouseEventArgs e)
+        {
+            if (_dragSet == null || e.Button != MouseButtons.Left) return false;
+            int far = Sc(6);
+            if (Math.Abs(e.X - _dragFrom.X) <= far && Math.Abs(e.Y - _dragFrom.Y) <= far) return false;
+
+            SetEntry s = _dragSet;
+            _dragSet = null;
+            string path = LatestRender(s);
+            if (path == null) return false;
+            Tips.Hide(this);
+            // The render is only lent: Copy alone, so that no target can move the file away.
+            DoDragDrop(new DataObject(DataFormats.FileDrop, new string[] { path }), DragDropEffects.Copy);
+            return true;
+        }
+
+        /// <summary>The render the play button would play: the one picked by hand, otherwise the
+        /// freshest.</summary>
+        internal static string LatestRender(SetEntry s)
+        {
+            if (s == null || !s.HasRenders) return null;
+            foreach (RenderFile f in RenderScan.Find(s))
+                if (System.IO.File.Exists(f.Path)) return f.Path;
+            return null;
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (DragRender(e)) return;
             _barFade.SetHot(e.X >= Width - Sc(22));
 
             if (_draggingBar)
@@ -1163,11 +1195,44 @@ namespace AbletonManager
                 AnimEngine.Register(this);
                 Invalidate();
             }
+            ShowTip(e.Location, hot, play, pin, tags, starHot);
             base.OnMouseMove(e);
+        }
+
+        /// <summary>What is under the cursor, as a hint (see Tips): the tile's glyph buttons,
+        /// and the exact time and place under its short date.</summary>
+        void ShowTip(Point p, int hot, bool play, bool pin, bool tags, bool headStar)
+        {
+            if (headStar)
+            {
+                foreach (Header h in _heads)
+                    if (!h.Star.IsEmpty && h.Star.Contains(Content(p)))
+                        Tips.Zone(this, OnScreen(h.Star), PinnedFirst ? "Pinned are shown first" : "Show pinned first", "");
+                return;
+            }
+            if (hot < 0 || hot >= _tiles.Count || _tiles[hot].IsNewProject) { Tips.Hide(this); return; }
+
+            Tile t = _tiles[hot];
+            if (play)
+                Tips.Zone(this, OnScreen(t.Play), Playing && SetEntry.SameSet(PlayingTag as SetEntry, t.Set)
+                                                  ? "Pause" : "Listen. Drag the tile into Live to use the render", "Space");
+            else if (pin) Tips.Zone(this, OnScreen(t.Pin), HomeStore.IsPinned(t.Set.Path) ? "Unpin" : "Pin", "Q");
+            else if (tags) Tips.Zone(this, OnScreen(t.TagBox), "Tags and notes", "Ctrl+T");
+            else if (Content(p).Y > t.Thumb.Bottom + (t.Bounds.Bottom - t.Thumb.Bottom) / 2)
+                Tips.Zone(this, OnScreen(new Rectangle(t.Bounds.X, t.Thumb.Bottom, t.Bounds.Width, t.Bounds.Bottom - t.Thumb.Bottom)),
+                          Dates.Full(t.Set.Modified) + "\n" + t.Set.Path, "");
+            else Tips.Hide(this);
+        }
+
+        Rectangle OnScreen(Rectangle content)
+        {
+            int over = _scroller != null ? (int)Math.Round(_scroller.Overscroll) : 0;
+            return new Rectangle(content.X, content.Y - _scroll - over, content.Width, content.Height);
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
+            Tips.Hide(this);
             if (Overview.MouseLeave()) Invalidate();
             if (_dayHot) { _dayHot = false; Cursor = Cursors.Default; }
             if (_headStarHot) { _headStarHot = false; Invalidate(); }
@@ -1189,6 +1254,8 @@ namespace AbletonManager
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            _dragSet = null;
+            Tips.Hide(this);
             Focus();
             if (e.Button == MouseButtons.Left)
             {
@@ -1249,6 +1316,11 @@ namespace AbletonManager
             }
 
             SetEntry s = _tiles[hit].Set;
+            if (e.Button == MouseButtons.Left && !play && !tags && !pin)
+            {
+                _dragSet = s;
+                _dragFrom = e.Location;
+            }
             if (play) { if (PlayRequested != null) PlayRequested(s); return; }
             if (tags) { if (NotesRequested != null) NotesRequested(s); return; }
             if (pin)
@@ -1273,6 +1345,7 @@ namespace AbletonManager
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            _dragSet = null;
             if (_draggingBar)
             {
                 _draggingBar = false;

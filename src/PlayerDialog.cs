@@ -143,6 +143,18 @@ namespace AbletonManager
             _list.ShowPinIndicator = true;
             _list.DragFilePath = delegate (RowData r) { RenderFile f = r.Tag as RenderFile; return f != null ? f.Path : null; };
             _list.ShowHeaderPin = false;
+            _list.PinTip = "Use as the project's preview";
+            _list.UnpinTip = "Do not use as the preview";
+            _list.CellTip = delegate (RowData r, Column c)
+            {
+                RenderFile f = r.Tag as RenderFile;
+                return f == null ? "" : c.Id == "mod" ? Dates.Full(f.Modified) : "";
+            };
+            Tips.Set(_setPrev, "Previous project", "");
+            Tips.Set(_setNext, "Next project", "");
+            Tips.Set(_prev, "Previous render", "");
+            Tips.Set(_next, "Next render", "");
+            Tips.Set(_playBtn, delegate { return _audio.IsPlaying ? "Pause" : "Play"; }, "Space");
             // As in MainForm: without a gap the scrollbar sits over the rounded edge of the
             // selection pill across the full width of the row.
             _list.PillRightGap = Sc(20);
@@ -261,7 +273,7 @@ namespace AbletonManager
                 // by side, and without it two rows in the list are indistinguishable.
                 cells.Add(f.Name + "." + f.Ext.ToLowerInvariant());
                 if (anyFolder) cells.Add(f.Folder);
-                cells.Add(f.Modified == default(DateTime) ? "" : f.Modified.ToLocalTime().ToString("yyyy-MM-dd"));
+                cells.Add(Dates.Short(f.Modified));
                 r.Cells = cells.ToArray();
                 r.Pinned = f.Pinned;
                 r.Tag = f;

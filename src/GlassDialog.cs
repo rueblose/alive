@@ -54,6 +54,7 @@ namespace AbletonManager
             CloseBtn.Icon = Glyph.Close;
             CloseBtn.Danger = true;
             CloseBtn.Click += delegate { Close(); };
+            Tips.Set(CloseBtn, "Close", "Esc");
             Controls.Add(CloseBtn);
         }
 

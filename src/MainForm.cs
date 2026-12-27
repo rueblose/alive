@@ -304,13 +304,13 @@ namespace AbletonManager
 
             c.Add(new ColDef {
                 Id = "Modified", En = "Modified", Width = 150,
-                Text = delegate (SetEntry s) { return s.Modified.ToLocalTime().ToString("yyyy-MM-dd"); },
+                Text = delegate (SetEntry s) { return Dates.Short(s.Modified); },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Modified.CompareTo(b.Modified); } });
 
             c.Add(new ColDef {
                 Id = "Created", En = "Created", Width = 150,
                 Text = delegate (SetEntry s)
-                    { return s.Created == default(DateTime) ? "" : s.Created.ToLocalTime().ToString("yyyy-MM-dd"); },
+                    { return Dates.Short(s.Created); },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Created.CompareTo(b.Created); } });
 
             c.Add(new ColDef {
@@ -996,6 +996,9 @@ namespace AbletonManager
             _help.CloseRequested += delegate { HideHelp(); };
             Controls.Add(_help);
             Controls.Add(_home);
+            _empty.ResetRequested += ResetSearchAndFilters;
+            Controls.Add(_empty);
+            SetTips();
 
             BuildSamples();
 
@@ -1006,6 +1009,82 @@ namespace AbletonManager
             Controls.Add(_toast);
             _toast.BringToFront();
 
+        }
+
+        /// <summary>What every glyph button is, and the key that does the same.</summary>
+        void SetTips()
+        {
+            Tips.Set(_dice, "Pick a random set", "");
+            Tips.Set(_filtersBtn, delegate { return SamplesDomain ? "Choose what to show" : "Filters"; }, "F");
+            Tips.Set(_statBtn, "Library map: every project as a dot", "");
+            Tips.Set(_folders, delegate { return SamplesDomain ? "Sample folders" : "Project folders"; }, "Shift+F");
+            Tips.Set(_settingsBtn, delegate { return _settingsBtn.Dot ? "Settings. An update is available" : "Settings"; }, "Ctrl+,");
+            Tips.Set(_helpBtn, "Keyboard shortcuts", "F1");
+            Tips.Set(_moreBtn, "More", "");
+            Tips.Set(_panelBtn, delegate { return _panelOpen ? "Hide details" : "Show details"; }, "");
+            Tips.Set(_min, "Minimize", "Ctrl+M");
+            Tips.Set(_max, delegate { return WindowState == FormWindowState.Maximized ? "Restore" : "Maximize"; }, "F11");
+            Tips.Set(_close, "Close", "Ctrl+Q");
+
+            Tips.Set(_playerClose, "Close the player", "");
+            Tips.Set(_playerPrev, "Previous project", "");
+            Tips.Set(_playerNext, "Next project", "");
+            Tips.Set(_playerPlayPause, delegate { return _player != null && !_player.IsDisposed && _player.IsPlaying ? "Pause" : "Play"; }, "Space");
+            Tips.Set(_playerExpand, "Open the player", "");
+            Tips.Set(_playerSetLink, "Show this project", "");
+
+            _list.PinTip = "Pin";
+            _list.UnpinTip = "Unpin";
+            _list.PinKeys = "Q";
+            _list.CellTip = CellTip;
+        }
+
+        /// <summary>The exact time behind a short date in the table.</summary>
+        string CellTip(RowData r, Column c)
+        {
+            SetEntry s = r.Tag as SetEntry;
+            if (s != null) return c.Id == "Modified" ? Dates.Full(s.Modified) : c.Id == "Created" ? Dates.Full(s.Created) : "";
+            SampleFile f = r.Tag as SampleFile;
+            SampleFolder d = r.Tag as SampleFolder;
+            if (f == null && d == null) return "";
+            if (c.Id == "Created") return Dates.Full(f != null ? f.Created : d.Created);
+            if (c.Id == "Modified") return Dates.Full(f != null ? f.Modified : d.Modified);
+            if (c.Id != "LastUsed") return "";
+            if (f != null) { SampleUse u = Usage().Of(f); return u == null ? "" : Dates.Full(u.LastUsed); }
+            FolderUse fu = Usage().Of(d);
+            return fu == null ? "" : Dates.Full(fu.LastUsed);
+        }
+
+        // ------------------------------------------------------- nothing found
+
+        readonly EmptyState _empty = new EmptyState();
+
+        /// <summary>
+        /// The search and the filters let nothing through: the place of the list says so and
+        /// offers to take them off. Not while a scan is running — there may simply be nothing
+        /// yet.
+        /// </summary>
+        void UpdateEmptyState()
+        {
+            int shown = Tiles ? _home.VisibleCount : _list.Rows.Count;
+            bool on = Filtering && shown == 0 && _total > 0
+                      && !(SamplesDomain ? _sampleScanning || !HasSampleRoots : _scanning && _index.Sets.Count == 0);
+            if (on)
+            {
+                string q = _search.Box.Text.Trim();
+                int filters = SetsDomain ? _filter.ActiveCount : PluginsDomain ? _pluginFilterObj.ActiveCount
+                            : _lens != SampleLens.All ? 1 : 0;
+                if (q.Length > 40) q = q.Substring(0, 40).TrimEnd() + "…";
+                _empty.Say(q.Length > 0 ? "Nothing found for “" + q + "”" : "Nothing matches the filters",
+                           filters == 0 ? "" : q.Length == 0 ? Chrome.Plural(filters, "filter") + " on"
+                                             : "with " + Chrome.Plural(filters, "filter") + " on",
+                           q.Length == 0 ? "Reset filters" : filters == 0 ? "Clear search" : "Reset search and filters");
+                _empty.Bounds = Tiles ? _home.Bounds : _list.Bounds;
+            }
+            if (_empty.Visible == on) return;
+            _empty.Visible = on;
+            if (on) _empty.BringToFront();
+            if (_toast.Visible) _toast.BringToFront();
         }
 
         /// <summary>A tile opened by a double click is the same "Open in Live" as in the
@@ -1390,6 +1469,7 @@ namespace AbletonManager
                                        Math.Max(Sc(80), listBottom - top));
             if (_toast.Visible) _toast.PlaceIn(_toastArea);
             UpdateSelectionBar();
+            if (_empty.Visible) _empty.Bounds = Tiles ? _home.Bounds : _list.Bounds;
         }
 
         // Where a popup message sits — the bottom-left corner of the content. Computed in the
@@ -1826,6 +1906,8 @@ namespace AbletonManager
                 // Out of the list, Esc drops the extra rows of a multi-row selection and keeps
                 // the current one.
                 if (!typing) { if (TableView && _list.CollapseSelection()) e.Handled = true; return; }
+                // Nothing was found — there is nowhere to go from the field; Esc clears it.
+                if (_empty.Visible) { ResetSearchAndFilters(); e.Handled = true; return; }
                 if (_home.Visible) _home.Focus(); else _list.Focus();
                 e.Handled = true;
             }
@@ -2034,7 +2116,10 @@ namespace AbletonManager
         /// and anew after every rebuild, when the number may have changed.</summary>
         void LayoutReset()
         {
-            bool on = Filtering && !(SamplesDomain ? _sampleScanning : _scanning);
+            // With no room for even a short counter beside it the button goes too: the search
+            // has a cross of its own, and the filters are taken off where they are shown.
+            bool on = Filtering && !(SamplesDomain ? _sampleScanning : _scanning)
+                      && _rCount.Width >= _resetBtn.Width + Sc(50);
             _resetBtn.Visible = on;
             if (!on) return;
 
@@ -2051,7 +2136,8 @@ namespace AbletonManager
         /// there is one.</summary>
         int CountRoom()
         {
-            bool on = Filtering && !(SamplesDomain ? _sampleScanning : _scanning);
+            bool on = Filtering && !(SamplesDomain ? _sampleScanning : _scanning)
+                      && _rCount.Width >= _resetBtn.Width + Sc(50);
             return _rCount.Width - (on ? _resetBtn.Width + Sc(2) : 0);
         }
 
@@ -2179,13 +2265,26 @@ namespace AbletonManager
             }
             else FillSamples(animate);
             LayoutReset();
+            UpdateEmptyState();
+            _filledOn = DateTime.Today;
             Invalidate();
+        }
+
+        // The day the dates in the list were written for: "Today" left on the screen overnight
+        // is yesterday by the morning.
+        DateTime _filledOn = DateTime.Today;
+
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            if (_filledOn != DateTime.Today && IsHandleCreated && _index.Sets.Count > 0) RefillPreservingView();
         }
 
         void FillSets(bool animate)
         {
             _list.IndentColumn = "Set";
-            _list.DragFilePath = null;
+            // A row led away carries the project's render, as a tile does.
+            _list.DragFilePath = delegate (RowData r) { return HomeView.LatestRender(r.Tag as SetEntry); };
 
             // The visible columns, in the order the user arranged them in.
             _setVisible = new List<ColDef>();

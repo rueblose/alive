@@ -487,7 +487,7 @@ namespace AbletonManager
                     case "Used": cells[i] = !folder ? "" : unknown ? "…" : used > 0 ? used.ToString("N0", Inv) : "—"; break;
                     case "Projects": cells[i] = unknown ? "…" : projects > 0 ? projects.ToString("N0", Inv) : "—"; break;
                     case "LastUsed":
-                        cells[i] = unknown ? "…" : last != default(DateTime) ? last.ToLocalTime().ToString("yyyy-MM-dd") : "never";
+                        cells[i] = unknown ? "…" : last != default(DateTime) ? Dates.Short(last) : "never";
                         break;
                     case "Size": cells[i] = SampleSize(size); break;
                     // No copies is the ordinary case — an empty cell, not a dash in every row.
@@ -501,7 +501,7 @@ namespace AbletonManager
 
         static string Day(DateTime utc)
         {
-            return utc == default(DateTime) ? "" : utc.ToLocalTime().ToString("yyyy-MM-dd");
+            return Dates.Short(utc);
         }
 
         /// <summary>Kilobytes for a single sample; the catalog's MB and GB for anything bigger.</summary>

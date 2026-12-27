@@ -247,6 +247,7 @@ namespace AbletonManager
             _toggle.Icon = Glyph.HiddenBtnsOpen;
             _toggle.Surface = Theme.CardFill;
             _toggle.Click += delegate { ShowActionMenu(); };
+            Tips.Set(_toggle, "More actions", "");
             Controls.Add(_toggle);
 
             _scroller = new SmoothScroller(this,
@@ -677,7 +678,7 @@ namespace AbletonManager
         protected override void OnMouseMove(MouseEventArgs e)
         {
             if (_volDrag) VolumeAt(e.X);
-            else UpdateHot(e.Location);
+            else { UpdateHot(e.Location); ShowTip(e.Location); }
             base.OnMouseMove(e);
         }
 
@@ -763,6 +764,7 @@ namespace AbletonManager
 
         protected override void OnMouseLeave(EventArgs e)
         {
+            Tips.Hide(this);
             if (_thumbHot || _linkHot || _notesHot || _topHot || _waveHot || _volHot || _taskHot >= 0
                 || _setRowHot >= 0 || _pluginRowHot >= 0 || _linkRowHot >= 0 || _chartHot >= 0
                 || _copyPluginsHot || _pluginsSectionHot || _foldHot >= 0)
@@ -784,6 +786,7 @@ namespace AbletonManager
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            Tips.Hide(this);
             if (e.Button == MouseButtons.Left)
             {
                 UpdateHot(e.Location);
@@ -888,6 +891,8 @@ namespace AbletonManager
             _pluginRowRects.Clear();
             _pluginRowNames.Clear();
             _linkRects.Clear();
+            _tipRects.Clear();
+            _tipTexts.Clear();
             _linkClicks.Clear();
             _foldRects.Clear();
             _foldKeys.Clear();
@@ -910,11 +915,7 @@ namespace AbletonManager
 
             // The path is itself the link: a separate "Show in Explorer…" line repeated what
             // one wants to click anyway. We do not underline it — it merely lightens.
-            int pathTop = y;
-            int pathBottom = Wrapped(g, _set.Path, Theme.FLabel,
-                                     _linkHot ? Theme.Text : Theme.TextDim, Pad, y, w);
-            _linkRect = new Rectangle(Pad, pathTop, w, pathBottom - pathTop);
-            y = pathBottom + Sc(24);
+            y = PathLine(g, _set.Path, Theme.FLabel, _linkHot ? Theme.Text : Theme.TextDim, Pad, y, w) + Sc(20);
 
             y = TagsAndNote(g, y, w);
             y = Versions(g, y, w);
@@ -1277,6 +1278,7 @@ namespace AbletonManager
 
                 _setRowRects.Add(rr);
                 _setRowSets.Add(v);
+                Tip(new Rectangle(rr.Right - ds.Width, rr.Y, ds.Width, rr.Height), Dates.Full(v.Modified));
                 y += Sc(24);
             }
             return y + Sc(14);
@@ -1289,8 +1291,8 @@ namespace AbletonManager
             DateTime t = v.Modified.ToLocalTime();
             foreach (SetEntry o in all)
                 if (!ReferenceEquals(o, v) && o.Modified.ToLocalTime().Date == t.Date)
-                    return t.ToString("yyyy-MM-dd HH:mm", Inv);
-            return t.ToString("yyyy-MM-dd", Inv);
+                    return Dates.ShortWithTime(v.Modified);
+            return Dates.Short(v.Modified);
         }
 
         /// <summary>
@@ -1361,13 +1363,9 @@ namespace AbletonManager
             // A plugin path is a link in itself, like a set path on a set.
             if (inst != null && inst.Path.Length > 0)
             {
-                int pathTop = y;
-                int pathBottom = Wrapped(g, inst.Path, Theme.FSmall,
-                                         inst.FileMissing ? Theme.Red
-                                                          : (_linkHot ? Theme.Text : Theme.TextDim),
-                                         pad, y, w);
-                _linkRect = new Rectangle(pad, pathTop, w, pathBottom - pathTop);
-                y = pathBottom + Sc(24);
+                y = PathLine(g, inst.Path, Theme.FSmall,
+                             inst.FileMissing ? Theme.Red : (_linkHot ? Theme.Text : Theme.TextDim),
+                             pad, y, w) + Sc(20);
             }
             else _linkRect = Rectangle.Empty;
 
@@ -1436,8 +1434,12 @@ namespace AbletonManager
             y = Row(g, "Samples:", d.TotalSamples.ToString("N0", Inv), Theme.Text, Pad, y, w);
             y = UseRow(g, "Used:", u == null ? null : u.Used.ToString("N0", Inv) + " · " + Share(u.Used, d.TotalSamples), "none", y, w);
             y = UseRow(g, "Projects:", u == null ? null : u.Projects.ToString("N0", Inv), "none", y, w);
-            y = UseRow(g, "Last used:", u == null ? null : u.LastUsed.ToLocalTime().ToString("yyyy-MM-dd"), "never", y, w);
+            int dateY = y;
+            y = UseRow(g, "Last used:", u == null ? null : Day(u.LastUsed), "never", y, w);
+            if (u != null) Tip(new Rectangle(Pad, dateY, w, y - dateY), Dates.Full(u.LastUsed));
+            dateY = y;
             if (d.Created != default(DateTime)) y = Row(g, "Created:", Day(d.Created), Theme.Text, Pad, y, w);
+            if (y > dateY) Tip(new Rectangle(Pad, dateY, w, y - dateY), Dates.Full(d.Created));
             // How many of its samples lie elsewhere too, and what they weigh — the Copies column.
             int dupes = _copies.FilesIn(d);
             if (dupes > 0)
@@ -1502,8 +1504,12 @@ namespace AbletonManager
             if (_durationMs > 0) y = Row(g, "Duration:", Duration(_durationMs), Theme.Text, Pad, y, w);
             if (_format.Length > 0) y = Row(g, "Format:", _format, Theme.Text, Pad, y, w);
             y = UseRow(g, "Projects:", u == null ? null : u.Projects.ToString("N0", Inv), "none", y, w);
-            y = UseRow(g, "Last used:", u == null ? null : u.LastUsed.ToLocalTime().ToString("yyyy-MM-dd"), "never", y, w);
+            int dateY = y;
+            y = UseRow(g, "Last used:", u == null ? null : Day(u.LastUsed), "never", y, w);
+            if (u != null) Tip(new Rectangle(Pad, dateY, w, y - dateY), Dates.Full(u.LastUsed));
+            dateY = y;
             if (f.Created != default(DateTime)) y = Row(g, "Created:", Day(f.Created), Theme.Text, Pad, y, w);
+            if (y > dateY) Tip(new Rectangle(Pad, dateY, w, y - dateY), Dates.Full(f.Created));
             y += Sc(16);
 
             y = UsageChart(g, y, w);
@@ -1542,7 +1548,29 @@ namespace AbletonManager
 
         static string Day(DateTime utc)
         {
-            return utc == default(DateTime) ? "" : utc.ToLocalTime().ToString("yyyy-MM-dd");
+            return Dates.Short(utc);
+        }
+
+        // ------------------------------------------------------------------- hints
+
+        // The parts of the panel with something more to say than fits: the whole path, the
+        // exact time of a short date. Collected as they are painted.
+        readonly List<Rectangle> _tipRects = new List<Rectangle>();
+        readonly List<string> _tipTexts = new List<string>();
+
+        void Tip(Rectangle r, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            _tipRects.Add(r);
+            _tipTexts.Add(text);
+        }
+
+        void ShowTip(Point p)
+        {
+            for (int i = 0; i < _tipRects.Count; i++)
+                if (_tipRects[i].Contains(p) && p.Y < BodyBottom)
+                { Tips.Zone(this, _tipRects[i], _tipTexts[i], ""); return; }
+            Tips.Hide(this);
         }
 
         /// <summary>
@@ -1758,9 +1786,19 @@ namespace AbletonManager
         /// <summary>A path that is itself the link to Explorer, as on a plugin.</summary>
         int PathLink(Graphics g, string path, int y, int w)
         {
-            int bottom = Wrapped(g, path, Theme.FSmall, _linkHot ? Theme.Text : Theme.TextDim, Pad, y, w);
-            _linkRect = new Rectangle(Pad, y, w, bottom - y);
-            return bottom;
+            return PathLine(g, path, Theme.FSmall, _linkHot ? Theme.Text : Theme.TextDim, Pad, y, w);
+        }
+
+        /// <summary>One line, however long the path: three lines of folders pushed down
+        /// everything the panel is opened for. The middle gives way (see FitPath), the whole of
+        /// it is in the hint.</summary>
+        int PathLine(Graphics g, string path, Font f, Color c, int x, int y, int w)
+        {
+            int h = TextRenderer.MeasureText(g, "Ag", f).Height + Sc(4);
+            _linkRect = new Rectangle(x, y, w, h);
+            Chrome.DrawText(g, RowListView.FitPath(path, f, w), f, _linkRect, c, PanelLeft);
+            Tip(_linkRect, path);
+            return _linkRect.Bottom;
         }
 
         /// <summary>Only this row and only to the width of its text — a link, not a
