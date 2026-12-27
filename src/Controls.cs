@@ -1982,6 +1982,28 @@ namespace AbletonManager
             return m;
         }
 
+        /// <summary>An item that opens a menu of its own, dressed as its parent: a submenu
+        /// does not take the renderer and the font by itself.</summary>
+        public static ToolStripMenuItem Sub(ContextMenuStrip m, string text)
+        {
+            ToolStripMenuItem it = new ToolStripMenuItem(text);
+            ToolStripDropDownMenu d = (ToolStripDropDownMenu)it.DropDown;
+            DarkRenderer renderer = new DarkRenderer();
+            d.Renderer = renderer;
+            d.BackColor = Theme.SolidSurface;
+            d.ForeColor = Theme.Text;
+            d.Font = Theme.FButton;
+            d.ShowImageMargin = false;
+            d.ShowCheckMargin = true;
+            d.Opened += delegate
+            {
+                renderer.SystemCorners = Glass.RoundPopup(d.Handle, Theme.Hairline);
+                if (!renderer.SystemCorners) RoundCorners(d);
+            };
+            m.Items.Add(it);
+            return it;
+        }
+
         /// <summary>
         /// We round the menu with the same radius as the compact cards elsewhere in the
         /// interface — otherwise against a uniformly rounded background it sticks out with
@@ -1994,7 +2016,7 @@ namespace AbletonManager
             return 10f * Theme.Dpi;
         }
 
-        static void RoundCorners(ContextMenuStrip m)
+        static void RoundCorners(ToolStrip m)
         {
             float r = Radius(m);
             using (GraphicsPath p = Theme.Round(new RectangleF(0, 0, m.Width, m.Height), r))
@@ -2034,6 +2056,13 @@ namespace AbletonManager
                                 && e.Text == mi.ShortcutKeyDisplayString;
                 e.TextColor = shortcut ? Theme.TextDim : Theme.Text;
                 base.OnRenderItemText(e);
+            }
+
+            /// <summary>The arrow of a submenu: the standard one is black.</summary>
+            protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+            {
+                e.ArrowColor = Theme.TextDim;
+                base.OnRenderArrow(e);
             }
 
             /// <summary>

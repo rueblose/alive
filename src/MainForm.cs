@@ -887,13 +887,13 @@ namespace AbletonManager
             _search.Box.TextChanged += delegate { Refill(false); };
             Controls.Add(_search);
 
-            _filtersBtn.Click += delegate
-            {
-                if (SetsDomain) EditFilters();
-                else if (PluginsDomain) EditPluginFilters();
-                else ShowSampleLens();
-            };
+            _filtersBtn.Click += delegate { ShowFilters(); };
             Controls.Add(_filtersBtn);
+            _chips.MoreRequested += delegate
+            {
+                if (SetsDomain) EditFilters(); else if (PluginsDomain) EditPluginFilters();
+            };
+            Controls.Add(_chips);
 
             // A word rather than a glyph: the circling arrow read as "rescan", not as "take the
             // filters off". Quiet — dim text that only lights up under the cursor.
@@ -1322,8 +1322,10 @@ namespace AbletonManager
                                     Math.Max(0, barRight - Sc(10) - _search.Right - Sc(12)), h);
             LayoutReset();
 
-            // The content
+            // The content, under the conditions that are on
             int top = Sc(Theme.ContentY);
+            _chips.SetBounds(left, top - Sc(6), Math.Max(Sc(200), right - left), FilterBar.BarHeight);
+            top += ChipsHeight;
             int statusH = Sc(28);
 
             int footerBottom = ClientSize.Height - Sc(Theme.Pad);
@@ -1928,9 +1930,7 @@ namespace AbletonManager
             }
             else if (e.KeyCode == Keys.F && !e.Control && !e.Alt && !e.Shift && !typing)
             {
-                if (SetsDomain) EditFilters();
-                else if (PluginsDomain) EditPluginFilters();
-                else ShowSampleLens();
+                ShowFilters();
                 e.Handled = e.SuppressKeyPress = true;
             }
             else if (e.KeyCode == Keys.F1) { ShowHelp(); e.Handled = true; }
@@ -2272,6 +2272,7 @@ namespace AbletonManager
                 FillPlugins(animate);
             }
             else FillSamples(animate);
+            UpdateChips();
             LayoutReset();
             UpdateEmptyState();
             _filledOn = DateTime.Today;
@@ -3674,11 +3675,7 @@ namespace AbletonManager
             {
                 d.ShowDialog(this);
                 if (!d.AnyChange) return;
-                foreach (KeyValuePair<string, string> r in d.Renames)
-                {
-                    RenameInList(_filter.Tags, r.Key, r.Value);
-                    RenameInList(_filter.HiddenTags, r.Key, r.Value);
-                }
+                foreach (KeyValuePair<string, string> r in d.Renames) RenameTagInFilters(r.Key, r.Value);
                 RememberHiddenTags();
                 UpdateFiltersButton();
                 RefillPreservingView();
@@ -3925,12 +3922,7 @@ namespace AbletonManager
         /// </summary>
         void UndoEdit(bool back)
         {
-            Action<string, string> renamed = delegate (string from, string to)
-            {
-                RenameInList(_filter.Tags, from, to);
-                RenameInList(_filter.HiddenTags, from, to);
-            };
-            string what = back ? Undo.Back(renamed) : Undo.Forward(renamed);
+            string what = back ? Undo.Back(RenameTagInFilters) : Undo.Forward(RenameTagInFilters);
             if (what == null) { Notify(back ? "Nothing to undo" : "Nothing to redo"); return; }
 
             MetaSync.PinsShown();

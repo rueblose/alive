@@ -52,6 +52,10 @@ namespace AbletonManager
         /// the way.</summary>
         public string HiddenTags = "";
 
+        /// <summary>Saved collections: conditions of the sets filter under a name, see
+        /// FilterCollection.</summary>
+        public string Collections = FilterCollection.Default;
+
         /// <summary>Whether the summary above the project list is expanded.</summary>
         public bool OverviewOpen = true;
         /// <summary>Sections of the set panel folded shut by their heading: "versions",
@@ -264,6 +268,7 @@ namespace AbletonManager
                     else if (key == "columnssorted") s.ColumnsSorted = val == "1";
                     else if (key == "pinnedfirst") s.PinnedFirst = val == "1";
                     else if (key == "hiddentags") s.HiddenTags = val;
+                    else if (key == "collections") s.Collections = val;
                     else if (key == "overviewopen") s.OverviewOpen = val == "1";
                     else if (key == "collapsedsections") s.CollapsedSections = val;
                     else if (key == "noglass") s.DisableGlass = val == "1";
@@ -358,6 +363,8 @@ namespace AbletonManager
                 foreach (string r in DisabledSampleRoots) sb.Append("samplefolder_off=").AppendLine(r);
                 sb.Append("pinnedfirst=").AppendLine(PinnedFirst ? "1" : "0");
                 if (HiddenTags.Length > 0) sb.Append("hiddentags=").AppendLine(HiddenTags);
+                // Written even when empty: the example deleted by the person stays deleted.
+                sb.Append("collections=").AppendLine(Collections);
                 sb.Append("overviewopen=").AppendLine(OverviewOpen ? "1" : "0");
                 if (CollapsedSections.Length > 0) sb.Append("collapsedsections=").AppendLine(CollapsedSections);
                 sb.Append("noglass=").AppendLine(DisableGlass ? "1" : "0");

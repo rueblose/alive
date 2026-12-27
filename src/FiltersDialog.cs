@@ -27,6 +27,8 @@ namespace AbletonManager
         readonly TagField _scales = new TagField();
         readonly TagField _tags = new TagField();
         readonly TagField _hidden = new TagField();
+        readonly FieldBox _bpmMin = new FieldBox();
+        readonly FieldBox _bpmMax = new FieldBox();
         readonly FieldBox _tracksMin = new FieldBox();
         readonly FieldBox _tracksMax = new FieldBox();
         readonly FieldBox _pluginsMin = new FieldBox();
@@ -73,12 +75,14 @@ namespace AbletonManager
 
             _from.Box.Text = SetFilter.FormatDate(_filter.From);
             _to.Box.Text = SetFilter.FormatDate(_filter.To);
+            _bpmMin.Box.Text = SetFilter.FormatCount(_filter.BpmMin);
+            _bpmMax.Box.Text = SetFilter.FormatCount(_filter.BpmMax);
             _tracksMin.Box.Text = SetFilter.FormatCount(_filter.TracksMin);
             _tracksMax.Box.Text = SetFilter.FormatCount(_filter.TracksMax);
             _pluginsMin.Box.Text = SetFilter.FormatCount(_filter.PluginsMin);
             _pluginsMax.Box.Text = SetFilter.FormatCount(_filter.PluginsMax);
 
-            foreach (FieldBox f in new FieldBox[] { _from, _to, _tracksMin, _tracksMax, _pluginsMin, _pluginsMax })
+            foreach (FieldBox f in new FieldBox[] { _from, _to, _bpmMin, _bpmMax, _tracksMin, _tracksMax, _pluginsMin, _pluginsMax })
             {
                 f.Box.TextChanged += delegate { Collect(); };
                 Controls.Add(f);
@@ -90,6 +94,8 @@ namespace AbletonManager
             // "2026-08". The calendar on the left is for the cases where pointing is easier.
             DatePicker(_from, false);
             DatePicker(_to, true);
+            Cue(_bpmMin, "min");
+            Cue(_bpmMax, "max");
             Cue(_tracksMin, "min");
             Cue(_tracksMax, "max");
             Cue(_pluginsMin, "min");
@@ -294,6 +300,11 @@ namespace AbletonManager
             _filter.HiddenTags.Clear();
             foreach (int i in _hidden.Selected) _filter.HiddenTags.Add(_hidden.Options[i]);
 
+            // A date typed here takes the place of "last 30 days" from the menu.
+            if (_filter.From.HasValue || _filter.To.HasValue) _filter.WithinDays = _filter.OlderDays = -1;
+
+            _filter.BpmMin = SetFilter.ParseCount(_bpmMin.Box.Text);
+            _filter.BpmMax = SetFilter.ParseCount(_bpmMax.Box.Text);
             _filter.TracksMin = SetFilter.ParseCount(_tracksMin.Box.Text);
             _filter.TracksMax = SetFilter.ParseCount(_tracksMax.Box.Text);
             _filter.PluginsMin = SetFilter.ParseCount(_pluginsMin.Box.Text);
@@ -437,7 +448,9 @@ namespace AbletonManager
 
         void ResetAll()
         {
+            _filter.WithinDays = _filter.OlderDays = -1;
             _from.Box.Text = ""; _to.Box.Text = "";
+            _bpmMin.Box.Text = ""; _bpmMax.Box.Text = "";
             _tracksMin.Box.Text = ""; _tracksMax.Box.Text = "";
             _pluginsMin.Box.Text = ""; _pluginsMax.Box.Text = "";
             _pluginsMissing.Checked = false;
@@ -483,6 +496,11 @@ namespace AbletonManager
                 Label("Modified", pad, y, labelW);
                 _from.SetBounds(left, y, half, ch);
                 _to.SetBounds(left + half + Sc(10), y, half, ch);
+                y += ch + rowGap;
+
+                Label("BPM", pad, y, labelW);
+                _bpmMin.SetBounds(left, y, half, ch);
+                _bpmMax.SetBounds(left + half + Sc(10), y, half, ch);
                 y += ch + rowGap;
 
                 // versions
