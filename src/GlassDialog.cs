@@ -107,12 +107,28 @@ namespace AbletonManager
 
         int _enterStart, _enterTop;
 
+        /// <summary>
+        /// Transparent before the window is on the screen, not after. Shown comes by a posted
+        /// message, 4 to 7 ms later than the window itself: it stood there solid and not yet
+        /// painted, vanished and only then faded in — a blink on every opening.
+        /// </summary>
+        protected override void SetVisibleCore(bool value)
+        {
+            if (value && !Visible && !Instant) Opacity = 0.0;
+            base.SetVisibleCore(value);
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            Invalidate(true);
+            // Painted whole, fields and buttons too, while nobody sees it: the fade shows a
+            // finished window rather than one that fills in on the way.
+            RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0080 | 0x0100 /* INVALIDATE, ALLCHILDREN, UPDATENOW */);
             if (!Instant) StartEnterAnimation();
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr region, uint flags);
 
         void StartEnterAnimation()
         {
@@ -121,7 +137,6 @@ namespace AbletonManager
             _enterTop = Top;
             int lift = Sc(10);
             Top = _enterTop + lift;
-            Opacity = 0.0;
             _enterStart = Environment.TickCount;
 
             _enter = new FrameAnim(this, delegate

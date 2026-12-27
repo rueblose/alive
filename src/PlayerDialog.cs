@@ -32,11 +32,12 @@ namespace AbletonManager
         readonly System.Windows.Forms.Timer _audioTick = new System.Windows.Forms.Timer();
         readonly FrameAnim _fade;
 
-        public void TriggerEntrance()
+        /// <summary>Transparent already when it appears, or the first frame is the whole window
+        /// and the second an almost invisible one.</summary>
+        protected override void SetVisibleCore(bool value)
         {
-            Opacity = 0.05f;
-            _list.TriggerEntrance();
-            _fade.Start();
+            if (value && !Visible) Opacity = 0.05f;
+            base.SetVisibleCore(value);
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -44,7 +45,8 @@ namespace AbletonManager
             base.OnVisibleChanged(e);
             if (Visible)
             {
-                TriggerEntrance();
+                _list.TriggerEntrance();
+                _fade.Start();
             }
         }
 
@@ -179,6 +181,9 @@ namespace AbletonManager
             _audioTick.Tick += delegate { OnTick(); };
             _audioTick.Start();
 
+            // The window is hidden and shown again rather than made anew, so the fade is its own
+            // and not the one every other dialog opens with.
+            Instant = true;
             _fade = new FrameAnim(this, delegate
             {
                 if (IsDisposed) return false;
