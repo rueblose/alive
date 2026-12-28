@@ -56,7 +56,7 @@ namespace AbletonManager
             LightTop       = Rgb(dark ? 0xF2F2F4 : 0x48484D);
             LightPressed   = Rgb(dark ? 0x9E9EA2 : 0x111113);
             Text           = Rgb(dark ? 0xE9E9EB : 0x1D1D20);
-            TextDim        = Rgb(!dark ? (Glass.Enabled ? 0x5A5A60 : 0x717177) : Glass.Enabled ? 0x919196 : 0x6B6B6D);
+            TextDim        = Rgb(!dark ? (Glass.Enabled ? 0x5A5A60 : 0x717177) : 0x919196);
             OnLight        = Rgb(dark ? 0x1B1B1D : 0xF7F7F9);
             Green          = Rgb(dark ? 0x61E170 : 0x1F9A3C);
             Red            = Rgb(dark ? 0xE16161 : 0xD03A3A);

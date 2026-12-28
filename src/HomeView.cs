@@ -1487,7 +1487,7 @@ namespace AbletonManager
             {
                 foreach (Header h in _heads)
                     if (!h.Star.IsEmpty && h.Star.Contains(Content(p)))
-                        Tips.Zone(this, OnScreen(h.Star), PinnedFirst ? "Pinned are shown first" : "Show pinned first", "");
+                        Tips.Zone(this, OnScreen(h.Star), PinnedFirst ? "Favourites are shown first" : "Show favourites first", "");
                 return;
             }
             Rectangle zone; string text, keys;
@@ -1498,7 +1498,7 @@ namespace AbletonManager
             if (play)
                 Tips.Zone(this, OnScreen(t.Play), Playing && SetEntry.SameSet(PlayingTag as SetEntry, t.Set)
                                                   ? "Pause" : "Listen. Drag the tile into Live to use the render", "Space");
-            else if (pin) Tips.Zone(this, OnScreen(t.Pin), HomeStore.IsPinned(t.Set.Path) ? "Unpin" : "Pin", "Q");
+            else if (pin) Tips.Zone(this, OnScreen(t.Pin), HomeStore.IsPinned(t.Set.Path) ? "Remove from favourites" : "Add to favourites", "Q");
             else if (tags) Tips.Zone(this, OnScreen(t.TagBox), "Tags and notes", "Ctrl+T");
             else if (Content(p).Y > t.Thumb.Bottom + (t.Bounds.Bottom - t.Thumb.Bottom) / 2)
                 Tips.Zone(this, OnScreen(new Rectangle(t.Bounds.X, t.Thumb.Bottom, t.Bounds.Width, t.Bounds.Bottom - t.Thumb.Bottom)),
@@ -1721,7 +1721,7 @@ namespace AbletonManager
             m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem pin = new ToolStripMenuItem(
-                HomeStore.IsPinned(s.Path) ? "Unpin" : "Pin project");
+                HomeStore.IsPinned(s.Path) ? "Remove from favourites" : "Add to favourites");
             pin.Checked = HomeStore.IsPinned(s.Path);
             pin.ShortcutKeyDisplayString = "Q";
             pin.Click += delegate

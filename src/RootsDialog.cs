@@ -52,7 +52,7 @@ namespace AbletonManager
         {
             Caption = "Where to look for projects",
             Tab = "Projects",
-            CountTitle = "sets",
+            CountTitle = "Sets",
             PickTitle = "Pick a folder with Ableton projects",
             Count = CountSets
         };
@@ -65,7 +65,7 @@ namespace AbletonManager
             k.Caption = "Sample folders";
             k.Tab = "Samples";
             k.AllowEmpty = true;
-            k.CountTitle = "samples";
+            k.CountTitle = "Samples";
             k.PickTitle = "Pick a folder with samples";
             k.Count = SampleIndex.CountIn;
             k.NestedInside = true;
@@ -237,7 +237,7 @@ namespace AbletonManager
         void ShowPage(Page page)
         {
             _page = page;
-            _list.SetColumns(new Column("Folder", 0),
+            _list.SetColumns(new Column("Folder", 0) { PathEllipsis = true },
                              new Column(page.Kind.CountTitle, 150) { Right = true });
             _fromLive.Visible = page.Kind.FromLive != null && page.Kind.FromLive.Count > 0;
             Refill();
@@ -549,7 +549,7 @@ namespace AbletonManager
 
             // The tabs stand beside the heading, on its middle line; the list then starts a
             // little lower than under a bare heading.
-            int top = Card.Top + Sc(56);
+            int top = Math.Max(Card.Top + Sc(56), CloseBtn.Bottom + Sc(8));
             if (_pages.Length > 1)
             {
                 int h = Sc(Theme.ControlH);

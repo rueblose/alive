@@ -71,6 +71,8 @@ namespace AbletonManager
             public RenderFile File;
         }
 
+        Font _tabFont = Theme.FHead;
+
         object _projectsOf;
         readonly List<SetEntry> _projects = new List<SetEntry>();
 
@@ -168,10 +170,16 @@ namespace AbletonManager
             foreach (SetEntry s in projects) OpenTasks(s, tasks);
             _openCount = tasks.Count;
 
+            // In a narrow window three headings do not fit in their size, and "Renders" was cut.
+            _tabFont = Theme.FHead;
+            int all = _openCount > 0 ? TextRenderer.MeasureText(_openCount.ToString(), Theme.FLabel).Width : 0;
+            foreach (string name in TabNames) all += TextRenderer.MeasureText(name, Theme.FHead).Width;
+            if (all > width) _tabFont = Theme.FTitle;
+
             int tx = x;
             for (int i = 0; i < TabNames.Length; i++)
             {
-                int tw = TextRenderer.MeasureText(TabNames[i], Theme.FHead).Width;
+                int tw = TextRenderer.MeasureText(TabNames[i], _tabFont).Width;
                 _tabX.Add(tx);
                 if (i == TabTodo && _openCount > 0)
                     tw += TextRenderer.MeasureText(_openCount.ToString(), Theme.FLabel).Width - Sc(4);
@@ -361,9 +369,9 @@ namespace AbletonManager
             {
                 Color ink = i == _tab ? Theme.Text
                           : IsHot(Part.Tab, i) ? Theme.Interpolate(Theme.TextDim, Theme.Text, 0.6f) : Theme.TextDim;
-                int w = TextRenderer.MeasureText(TabNames[i], Theme.FHead).Width;
+                int w = TextRenderer.MeasureText(TabNames[i], _tabFont).Width;
                 Rectangle head = new Rectangle(_tabX[i], _title.Y + dy, w, _title.Height);
-                Chrome.DrawText(g, TabNames[i], Theme.FHead, head, ink, Chrome.Left);
+                Chrome.DrawText(g, TabNames[i], _tabFont, head, ink, Chrome.Left);
                 if (i == TabTodo && _openCount > 0)
                     Chrome.DrawText(g, _openCount.ToString(), Theme.FLabel,
                                     new Rectangle(head.Right - Sc(4), head.Y + Sc(1), Sc(60), head.Height), Theme.TextDim, Chrome.Left);
@@ -486,7 +494,7 @@ namespace AbletonManager
         {
             int box = Sc(14);
             Chrome.PaintTick(g, new Rectangle(at.X, at.Y + (at.Height - box) / 2, box, box), r.Done, hot,
-                             Theme.Surface, Dpi);
+                             Theme.Surface);
             if (r.Done && _strike == null) _strike = new Font(Theme.FLabel, Theme.FLabel.Style | FontStyle.Strikeout);
             Rectangle text = new Rectangle(at.X + box + Sc(6), at.Y, at.Width - box - Sc(6), at.Height);
             Chrome.DrawText(g, r.Text, r.Done ? _strike : Theme.FLabel, text,

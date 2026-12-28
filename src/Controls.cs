@@ -270,15 +270,17 @@ namespace AbletonManager
         }
 
         /// <summary>The box of a to-do. under — the colour it lies on, for the mark cut out of a
-        /// ticked one; k is the screen scale.</summary>
-        public static void PaintTick(Graphics g, Rectangle b, bool done, bool hot, Color under, float k)
+        /// ticked one. Everything in it is a share of the box: a rounding counted from the screen
+        /// alone turned the small box of a 75% interface into a circle, which reads as a radio
+        /// button.</summary>
+        public static void PaintTick(Graphics g, Rectangle b, bool done, bool hot, Color under)
         {
-            float r = (float)Math.Round(4 * k);
+            float r = Math.Max(2f, b.Width * 0.24f);
             Color ink = hot ? Theme.Text : Theme.TextDim;
             if (done)
             {
                 Theme.FillRound(g, b, r, ink);
-                using (Pen pen = new Pen(under, (float)Math.Round(2 * k)))
+                using (Pen pen = new Pen(under, Math.Max(1.5f, b.Width / 8f)))
                 {
                     pen.StartCap = pen.EndCap = LineCap.Round;
                     g.DrawLines(pen, new[] {
@@ -522,6 +524,41 @@ namespace AbletonManager
         protected override void OnMouseDown(MouseEventArgs e) { Pressed = true; AnimEngine.Register(this); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { Pressed = false; AnimEngine.Register(this); base.OnMouseUp(e); }
 
+        /// <summary>
+        /// The focus is here and it came by Tab: the ring is shown, and Space and Enter are this
+        /// control's. After a click there is no ring and the keys stay the window's (Enter closes
+        /// the filters). Only dialogs walk by Tab, see GlassDialog; in the main window the arrows,
+        /// Space and Enter belong to the list.
+        /// </summary>
+        protected bool KeyFocus
+        {
+            get
+            {
+                if (!Focused) return false;
+                GlassDialog d = FindForm() as GlassDialog;
+                return d != null && d.KeyNav;
+            }
+        }
+
+        /// <summary>A key pressed while the focus ring is on this control. True — it was for
+        /// it.</summary>
+        public virtual bool OnNavKey(Keys key) { return false; }
+
+        protected static bool IsPress(Keys key) { return key == Keys.Space || key == Keys.Enter; }
+
+        /// <summary>The ring goes inside the pill: outside it there is no room, the control ends
+        /// at its own edge.</summary>
+        protected void PaintFocus(Graphics g, RectangleF r, float radius, bool onLight)
+        {
+            if (!KeyFocus) return;
+            float inset = onLight ? Sc(3) : 1f;
+            Theme.DrawRound(g, RectangleF.Inflate(r, -inset, -inset), Math.Max(1f, radius - inset),
+                            onLight ? Theme.OnLight : Theme.Text, 1.5f);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
         public virtual bool OnAnimTick()
         {
             if (IsDisposed) return false;
@@ -564,13 +601,20 @@ namespace AbletonManager
         {
             SetStyle(ControlStyles.StandardDoubleClick, false);
             Cursor = Cursors.Hand;
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
         }
 
         protected override void OnDoubleClick(EventArgs e)
         {
             OnClick(e);
             base.OnDoubleClick(e);
+        }
+
+        public override bool OnNavKey(Keys key)
+        {
+            if (!Enabled || !IsPress(key)) return false;
+            OnClick(EventArgs.Empty);
+            return true;
         }
 
         public void FitToText(int hPadding)
@@ -639,6 +683,7 @@ namespace AbletonManager
                     new Rectangle((int)Math.Round(pr.X), (int)Math.Round(pr.Y),
                                   (int)Math.Round(pr.Width), (int)Math.Round(pr.Height)),
                     text, Chrome.Center);
+                PaintFocus(g, pr, rad, true);
                 return;
             }
             else if (Quiet)
@@ -670,6 +715,7 @@ namespace AbletonManager
             }
 
             Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), text, Chrome.Center);
+            PaintFocus(g, r, Height / 2f, false);
         }
     }
 
@@ -715,7 +761,7 @@ namespace AbletonManager
         {
             SetStyle(ControlStyles.StandardDoubleClick, false);
             Cursor = Cursors.Hand;
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
             Font = Theme.FButton;
         }
 
@@ -777,13 +823,20 @@ namespace AbletonManager
         {
             SetStyle(ControlStyles.StandardDoubleClick, false);
             Cursor = Cursors.Hand;
-            Size = new Size(Theme.IconSize, Theme.IconSize);
+            Size = new Size(Sc(Theme.IconSize), Sc(Theme.IconSize));
         }
 
         protected override void OnDoubleClick(EventArgs e)
         {
             OnClick(e);
             base.OnDoubleClick(e);
+        }
+
+        public override bool OnNavKey(Keys key)
+        {
+            if (!Enabled || !IsPress(key)) return false;
+            OnClick(EventArgs.Empty);
+            return true;
         }
 
         protected override void OnClick(EventArgs e)
@@ -863,6 +916,7 @@ namespace AbletonManager
             }
             Icons.Draw(g, Icon, ir, ink, Math.Max(1.4f, Width / 24f));
             PaintDot(g);
+            PaintFocus(g, r, Height / 2f, false);
         }
 
         /// <summary>
@@ -900,7 +954,7 @@ namespace AbletonManager
         {
             SetStyle(ControlStyles.StandardDoubleClick, false);
             Cursor = Cursors.Hand;
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
             Font = Theme.FButton;
         }
 
@@ -943,6 +997,13 @@ namespace AbletonManager
             return more || _sliding;
         }
 
+        public override bool OnNavKey(Keys key)
+        {
+            if (!Enabled || !IsPress(key)) return false;
+            OnClick(EventArgs.Empty);
+            return true;
+        }
+
         public void FitToText() { Width = TextRenderer.MeasureText(Text, Font).Width + Sc(32); }
 
         protected override void OnEnabledChanged(EventArgs e)
@@ -975,6 +1036,7 @@ namespace AbletonManager
             if (IsSwitch)
             {
                 PaintAppleSwitch(g, r);
+                PaintFocus(g, r, Height / 2f, false);
                 return;
             }
 
@@ -995,6 +1057,7 @@ namespace AbletonManager
                 Theme.FillRound(g, r, Height / 2f, fill);
                 Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height),
                                 Theme.OnLight, Chrome.Center);
+                PaintFocus(g, r, Height / 2f, true);
             }
             else
             {
@@ -1004,6 +1067,7 @@ namespace AbletonManager
                 Theme.PaintGlassSurface(this, g, r, Height / 2f, alpha);
                 Color text = Theme.Interpolate(Theme.TextDim, Theme.Text, HoverFactor);
                 Chrome.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), text, Chrome.Center);
+                PaintFocus(g, r, Height / 2f, false);
             }
         }
 
@@ -1188,6 +1252,14 @@ namespace AbletonManager
             }
         }
 
+        public override bool OnNavKey(Keys key)
+        {
+            int step = key == Keys.Left ? -1 : key == Keys.Right ? 1 : 0;
+            if (step == 0 || _items.Length == 0) return false;
+            SelectedIndex = Math.Max(0, Math.Min(_items.Length - 1, _index + step));
+            return true;
+        }
+
         RectangleF SegRect(int i)
         {
             float w = (Width - 1f) / Math.Max(1, _items.Length);
@@ -1248,6 +1320,8 @@ namespace AbletonManager
                 Rectangle textRect = new Rectangle((int)Math.Round(sr.X), 0, (int)Math.Round(sr.Width), Height);
                 Chrome.DrawText(g, _items[i], Font, textRect, textColor, Chrome.Center);
             }
+            if (_index >= 0 && _index < _items.Length)
+                PaintFocus(g, SegRect(_index), Height / 2f, false);
         }
     }
 
@@ -1335,7 +1409,7 @@ namespace AbletonManager
 
         public FieldBox()
         {
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
             // The pill is only a shell: the focus is held by the hidden Box. While the shell
             // was a tab stop of its own, Tab landed on it first — with no caret and no visible
             // frame, that is, for nothing — and the field was reached on the second press.
@@ -1388,6 +1462,12 @@ namespace AbletonManager
         Rectangle IconRect
         {
             get { int s = Sc(20); return new Rectangle(Sc(11), (Height - s) / 2, s, s); }
+        }
+
+        /// <summary>The room for the placeholder, in an empty field.</summary>
+        public int CueWidth
+        {
+            get { return Width - (string.IsNullOrEmpty(Glyph) && !IconLeft.HasValue ? Sc(16) : Sc(34)) - Sc(14); }
         }
 
         Rectangle GetTextRect()
@@ -1681,7 +1761,7 @@ namespace AbletonManager
 
         protected override float PillRadius { get { return Height / 2f; } }
 
-        public DropField() { Height = Theme.ControlH; Cursor = Cursors.Hand; Font = Theme.FButton; }
+        public DropField() { Height = Sc(Theme.ControlH); Cursor = Cursors.Hand; Font = Theme.FButton; }
 
         public void SetItems(IEnumerable<string> items, int index)
         {
@@ -1710,6 +1790,18 @@ namespace AbletonManager
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            ShowMenu();
+        }
+
+        public override bool OnNavKey(Keys key)
+        {
+            if (!Enabled || !(IsPress(key) || key == Keys.Down)) return false;
+            ShowMenu();
+            return true;
+        }
+
+        void ShowMenu()
+        {
             if (_items.Count == 0) return;
 
             ContextMenuStrip menu = DarkMenu.Create();
@@ -1746,6 +1838,7 @@ namespace AbletonManager
             Rectangle tr = new Rectangle(x, 0, Math.Max(10, Width - x - Sc(32)), Height);
             Chrome.DrawText(g, SelectedItem, Font, tr, Theme.Text, Chrome.Left);
             Chrome.Chevron(g, Width - Sc(17), Height / 2f, Sc(6), Theme.TextDim);
+            PaintFocus(g, r, Height / 2f, false);
         }
     }
 
@@ -2134,7 +2227,7 @@ namespace AbletonManager
         public SeekSlider()
         {
             Cursor = Cursors.Hand;
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
         }
 
         public float Progress
@@ -2248,7 +2341,7 @@ namespace AbletonManager
         public PlayerSetLink()
         {
             Cursor = Cursors.Hand;
-            Height = Theme.ControlH;
+            Height = Sc(Theme.ControlH);
         }
 
         public string SetName

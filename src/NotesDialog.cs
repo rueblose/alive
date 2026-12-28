@@ -39,7 +39,7 @@ namespace AbletonManager
             _tags.SetTags(ProjectMeta.TagsOf(_dir));
             // The tag list changed — the field may have grown or shrunk, and the row below may
             // have lost or regained a pill: rebuild the whole window.
-            _tags.Changed += delegate { RefreshSuggestions(); Relayout(); };
+            _tags.Changed += delegate { RefreshSuggestions(); Relayout(); Grow(); };
             Controls.Add(_tags);
 
             _suggest.Picked += delegate (string tag)
@@ -51,7 +51,7 @@ namespace AbletonManager
             RefreshSuggestions();
 
             _todos.Items.AddRange(ProjectMeta.TasksIn(ProjectMeta.NoteOf(_dir)));
-            _todos.Resized += Relayout;
+            _todos.Resized += delegate { Relayout(); Grow(); };
             Controls.Add(_todos);
 
             _note.Multiline = true;
@@ -79,6 +79,9 @@ namespace AbletonManager
             _save.FitToText(20);
             _save.Click += delegate { Commit(); };
             Controls.Add(_save);
+
+            Relayout();
+            Grow();
 
             // Window opened — a tag can be typed right away, as it was with the old field.
             Shown += delegate { _tags.Box.Focus(); };
@@ -124,6 +127,21 @@ namespace AbletonManager
             Relayout();
         }
 
+        int _lack;      // how much height the to-dos are short of, see Relayout
+
+        /// <summary>With a couple of rows of tags the third to-do was already hidden: while the
+        /// screen has the room, the window gets taller instead. It never shrinks back under the
+        /// hands.</summary>
+        void Grow()
+        {
+            if (_lack <= 0) return;
+            Rectangle screen = Screen.FromControl(this).WorkingArea;
+            int tall = Math.Min(ClientSize.Height + _lack, screen.Height - Sc(40));
+            if (tall <= ClientSize.Height) return;
+            if (Visible && Top + tall > screen.Bottom) Top = Math.Max(screen.Top, screen.Bottom - tall);
+            ClientSize = new Size(ClientSize.Width, tall);      // lays itself out in OnResize
+        }
+
         void Relayout()
         {
             if (_save == null) return;
@@ -154,6 +172,7 @@ namespace AbletonManager
             // the buttons: then it scrolls sooner.
             int foot = pad + _save.Height + Sc(16);
             int room = Card.Bottom - foot - y - Sc(18 + 30 + 80) - Sc(6) - Sc(Theme.ControlH);
+            _lack = _todos.Items.Count == 0 ? 0 : Math.Min(4, _todos.Items.Count) * _todos.RowH - room;
             _todos.MaxRows = Math.Max(1, Math.Min(4, room / _todos.RowH));
             _todos.SetBounds(x, y, w, _todos.WantedHeight);
             y += _todos.Height + Sc(18);

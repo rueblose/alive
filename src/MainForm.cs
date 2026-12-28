@@ -203,6 +203,7 @@ namespace AbletonManager
         List<PluginColDef> _pluginVisible = new List<PluginColDef>();
 
         Rectangle _rCount, _rStatus;
+        int _shownSets;              // rows of the sets table, without the versions unfolded under them
         int _total;                  // how many there are in the catalog in total — the denominator of "N / M shown"
 
         readonly HelpOverlay _help = new HelpOverlay();
@@ -317,7 +318,7 @@ namespace AbletonManager
                     { return string.Compare(a.Place, b.Place, StringComparison.CurrentCultureIgnoreCase); } });
 
             c.Add(new ColDef {
-                Id = "Modified", En = "Modified", Width = 150,
+                Id = "Modified", En = "Modified", Width = 114,
                 Text = delegate (SetEntry s) { return Dates.Short(s.Modified); },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Modified.CompareTo(b.Modified); } });
 
@@ -333,7 +334,7 @@ namespace AbletonManager
                 Sort = delegate (SetEntry a, SetEntry b) { return CompareVersion(a.ShortVersion, b.ShortVersion); } });
 
             c.Add(new ColDef {
-                Id = "BPM", En = "BPM", Width = 81, Right = true,
+                Id = "BPM", En = "BPM", Width = 76, Right = true,
                 Text = delegate (SetEntry s)
                     { return s.Tempo > 0 ? s.Tempo.ToString("0.##", CultureInfo.InvariantCulture) : ""; },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Tempo.CompareTo(b.Tempo); } });
@@ -355,15 +356,15 @@ namespace AbletonManager
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Tracks.CompareTo(b.Tracks); } });
 
             // Simply "how many there are in the project" — with no judgement and no colour.
-            // Both are hidden by default and stand before their "Missed" neighbours: first how
+            // Both are hidden by default and stand before their "Missing" neighbours: first how
             // many there are in total, then how many of them are lost.
             c.Add(new ColDef {
-                Id = "PluginCount", En = "Plugins", Width = 100, Right = true,
+                Id = "PluginCount", En = "Plugins", Width = 84, Right = true,
                 Text = delegate (SetEntry s) { return s.Plugins.Length > 0 ? s.Plugins.Length.ToString() : ""; },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.Plugins.Length.CompareTo(b.Plugins.Length); } });
 
             c.Add(new ColDef {
-                Id = "FileCount", En = "Files", Width = 100, Right = true,
+                Id = "FileCount", En = "Samples", Width = 90, Right = true,
                 Text = delegate (SetEntry s) { return s.TotalRefs > 0 ? s.TotalRefs.ToString() : ""; },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.TotalRefs.CompareTo(b.TotalRefs); } });
 
@@ -372,17 +373,17 @@ namespace AbletonManager
             // to sort silently by the total number of plugins, that is, by something other than
             // what it shows.
             c.Add(new ColDef {
-                Id = "Plugins", En = "Plugins Missed", Width = 165, Right = true,
+                Id = "Plugins", En = "Missing plugins", Width = 165, Right = true,
                 Text = delegate (SetEntry s) { return ""; },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.MissingPlugins.CompareTo(b.MissingPlugins); } });
 
             c.Add(new ColDef {
-                Id = "Files", En = "Files Missed", Width = 130, Right = true,
+                Id = "Files", En = "Missing files", Width = 130, Right = true,
                 Text = delegate (SetEntry s) { return ""; },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.MissingFiles.CompareTo(b.MissingFiles); } });
 
             c.Add(new ColDef {
-                Id = "Tags", En = "Tags", Width = 180, Chips = true,
+                Id = "Tags", En = "Tags", Width = 154, Chips = true,
                 Text = delegate (SetEntry s) { return ProjectMeta.JoinTags(ProjectMeta.TagsOf(s.ProjectDir)); },
                 Sort = delegate (SetEntry a, SetEntry b)
                     {
@@ -399,7 +400,7 @@ namespace AbletonManager
             // still open, most first — the column answers "what needs work"; projects without
             // to-dos go to the end.
             c.Add(new ColDef {
-                Id = "Todo", En = "To-do", Width = 90, Right = true,
+                Id = "Todo", En = "To-do", Width = 76, Right = true,
                 Text = delegate (SetEntry s)
                     {
                         int d, t;
@@ -420,7 +421,7 @@ namespace AbletonManager
             // space here" is about the samples and renders beside it. The size of the file
             // itself stayed in the details panel.
             c.Add(new ColDef {
-                Id = "Size", En = "Project size", Width = 130, Right = true,
+                Id = "Size", En = "Project size", Width = 112, Right = true,
                 Text = delegate (SetEntry s) { return SizeMB(s.ProjectSize); },
                 Sort = delegate (SetEntry a, SetEntry b) { return a.ProjectSize.CompareTo(b.ProjectSize); } });
 
@@ -561,11 +562,14 @@ namespace AbletonManager
 
         /// <summary>
         /// A project folder easily runs to gigabytes, and "3841 MB" reads worse than "3.75 GB"
-        /// — so past a thousand megabytes we switch to gigabytes.
+        /// — so past a thousand megabytes we switch to gigabytes. Below one, kilobytes: a new
+        /// project read "0.0 MB".
         /// </summary>
         internal static string SizeMB(long bytes)
         {
             if (bytes <= 0) return "";
+            if (bytes < 1024 * 1024)
+                return Math.Max(1L, (long)Math.Round(bytes / 1024.0)).ToString(CultureInfo.InvariantCulture) + " KB";
             double mb = bytes / 1024.0 / 1024.0;
             if (mb >= 1024)
             {
@@ -1070,8 +1074,8 @@ namespace AbletonManager
             Tips.Set(_playerExpand, "Open the player", "");
             Tips.Set(_playerSetLink, "Show this project", "");
 
-            _list.PinTip = "Pin";
-            _list.UnpinTip = "Unpin";
+            _list.PinTip = "Add to favourites";
+            _list.UnpinTip = "Remove from favourites";
             _list.PinKeys = "Q";
             _list.CellTip = CellTip;
         }
@@ -1095,6 +1099,10 @@ namespace AbletonManager
         // ------------------------------------------------------- nothing found
 
         readonly EmptyState _empty = new EmptyState();
+
+        /// <summary>Home and Sets with nothing in the catalog: the button that picks the
+        /// folders.</summary>
+        readonly FoldersEmpty _setsEmpty = new FoldersEmpty("", "", false);
 
         /// <summary>
         /// The search and the filters let nothing through: the place of the list says so and
@@ -1261,13 +1269,10 @@ namespace AbletonManager
 
         void SetSearchCue()
         {
-            string cue;
-            if (SamplesDomain)
-                cue = "Search in samples…";
-            else if (PluginsDomain)
-                cue = "Search in plugins…";
-            else
-                cue = "Search in sets…";
+            string cue = SamplesDomain ? "Search in samples…" : PluginsDomain ? "Search in plugins…" : "Search in sets…";
+            // In a narrow window the field is shorter than the words: "Search in set" read as a
+            // mistake, while the tab beside it says where the search goes as it is.
+            if (_search.CueWidth < TextRenderer.MeasureText(cue, _search.Font).Width) cue = "Search…";
             // Our own placeholder rather than the system EM_SETCUEBANNER — see the comment on
             // FieldBox.Cue.
             if (_search.Cue == cue) return;
@@ -1308,13 +1313,15 @@ namespace AbletonManager
             // buttons pressed now and then go into the "…" menu. In the narrow one the details
             // panel leaves its place to the list and comes back by its own button.
             bool compact = Compact, narrow = Narrow;
-            bool panelShown = !Tiles && !emptySamples && (!narrow || _panelOpen);
+            bool emptySets = _settings != null && SetsDomain && _index.Sets.Count == 0 && !_scanning;
+            bool empty = emptySamples || emptySets;
+            bool panelShown = !Tiles && !empty && (!narrow || _panelOpen);
 
             _statBtn.Visible = _folders.Visible = _settingsBtn.Visible = _helpBtn.Visible = !compact;
             _moreBtn.Visible = compact;
             _moreBtn.Dot = _settingsBtn.Dot;
             // At the very narrowest the search needs the place more: the panel is in the menu too.
-            _panelBtn.Visible = narrow && !Tiles && !emptySamples && ClientSize.Width >= Sc(810);
+            _panelBtn.Visible = narrow && !Tiles && !empty && ClientSize.Width >= Sc(810);
             _statBtn.SetBounds(panelX, y, icon, icon);
             _folders.SetBounds(panelX + step, y, icon, icon);
             _settingsBtn.SetBounds(panelX + step * 2, y, icon, icon);
@@ -1354,6 +1361,7 @@ namespace AbletonManager
             int searchW = Math.Max(Sc(120), Math.Min(Sc(315), barRoom - Sc(12) - countMin));
             if (narrow) searchW = Math.Max(Sc(100), barRoom < Sc(180) + countMin ? barRoom : searchW);
             _search.SetBounds(searchX, y, searchW, h);
+            SetSearchCue();
             // The counter's strip takes the whole gap between the search and the panel buttons:
             // "368 / 599 shown" with the reset button did not fit into the former fields of 16
             // and went off into an ellipsis at an ordinary window size already.
@@ -1485,14 +1493,22 @@ namespace AbletonManager
 
             _summary.Visible = false;
 
-            // The Samples tab with no folder chosen yet shows what it is for instead of an
-            // empty table.
-            _home.Visible = Tiles;
-            _list.Visible = !Tiles && !emptySamples;
+            // A tab with no folder chosen yet shows what it is for instead of an empty table.
+            _home.Visible = Tiles && !emptySets;
+            _list.Visible = !Tiles && !empty;
             _detail.Visible = panelShown;
             _samplesEmpty.Visible = emptySamples;
-            if (emptySamples)
-                _samplesEmpty.SetBounds(left, top, Math.Max(Sc(200), right - left), Math.Max(Sc(80), listBottom - top));
+            _setsEmpty.Visible = emptySets;
+            Rectangle whole = new Rectangle(left, top, Math.Max(Sc(200), right - left), Math.Max(Sc(80), listBottom - top));
+            if (emptySamples) _samplesEmpty.Bounds = whole;
+            if (emptySets)
+            {
+                if (_settings.Roots.Count == 0)
+                    _setsEmpty.Say("No project folders yet", "Choose where your Ableton projects are, or drop a folder onto this window.");
+                else
+                    _setsEmpty.Say("No projects found", "There are no Live sets in the folders you chose.");
+                _setsEmpty.Bounds = whole;
+            }
 
             if (Tiles)
                 _home.SetBounds(left, top, Math.Max(Sc(200), right - left),
@@ -2236,6 +2252,23 @@ namespace AbletonManager
                  : new string[] { t };
         }
 
+        /// <summary>
+        /// How many tiles or rows there would be with nothing filtered — the denominator of the
+        /// counter. It used to be the number of .als files, and one project found read as
+        /// "1 / 105" in a library of 68.
+        /// </summary>
+        int CountAll()
+        {
+            HashSet<string> dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int n = 0;
+            foreach (SetEntry s in _index.Sets)
+            {
+                if (Tiles && s.IsBackup) continue;
+                if (!_settings.GroupByFolder || dirs.Add(s.Directory ?? "")) n++;
+            }
+            return n;
+        }
+
         string CountText()
         {
             if (_scanning)
@@ -2245,11 +2278,12 @@ namespace AbletonManager
                 return _scanTotal > 0
                      ? "Scanning " + _scanDone + " / " + _scanTotal
                      : "Looking for sets… " + _scanDone;
+            // Nothing chosen to look through yet: "0 shown" adds nothing to what the tab says.
+            if (_setsEmpty.Visible) return "";
             // VisibleCount rather than VisibleSets().Count: the counter is drawn on every
             // repaint of the window (twenty times a second with the player open), and building
             // a list of sets for it would be pointless.
-            int n = (Tiles)
-                  ? _home.VisibleCount : _list.Rows.Count;
+            int n = Tiles ? _home.VisibleCount : SetsDomain ? _shownSets : _list.Rows.Count;
             return Filtering ? n + " / " + _total + " shown" : n + " shown";
         }
 
@@ -2321,7 +2355,7 @@ namespace AbletonManager
             LayoutAll();
             if (SetsDomain)
             {
-                _total = _index.Sets.Count;
+                _total = CountAll();
                 if (Tiles)
                 {
                     _home.Filter = _search.Box.Text;
@@ -2466,6 +2500,7 @@ namespace AbletonManager
                 };
             }
             matched.Sort(order);
+            _shownSets = matched.Count;
 
             int pIdx = VisibleIndex("Plugins"), fIdx = VisibleIndex("Files");
 
@@ -3038,7 +3073,7 @@ namespace AbletonManager
             OpenSelected();
         }
 
-        /// <summary>A click on a set in a plugin's "Sets" list or on "Show Details" on the home
+        /// <summary>A click on a set in a plugin's "Sets" list or on "Show details" on the home
         /// page — a jump to it on the Sets tab in table view, with the details panel
         /// opened.</summary>
         void OnSetRequested(SetEntry set)
@@ -3686,8 +3721,8 @@ namespace AbletonManager
             _selBar.Caption = sets.Count + " selected";
             _selBar.Add(projects == 1 ? "Tags…" : "Tags for " + projects + " projects…", EditTagsBulk);
             _selBar.Add("Rename or merge tags…", ManageTags);
-            if (anyUnpinned) _selBar.Add("Pin all", delegate { SetPinnedBulk(SelectedSets(), true); });
-            if (anyPinned) _selBar.Add("Unpin all", delegate { SetPinnedBulk(SelectedSets(), false); });
+            if (anyUnpinned) _selBar.Add("Add to favourites", delegate { SetPinnedBulk(SelectedSets(), true); });
+            if (anyPinned) _selBar.Add("Remove from favourites", delegate { SetPinnedBulk(SelectedSets(), false); });
             _selBar.Add("Copy paths", delegate { CopyPaths(SelectedSets()); });
             _selBar.AddClose(delegate { CollapseSelection(); });
 
@@ -3732,13 +3767,13 @@ namespace AbletonManager
             }
             if (anyUnpinned)
             {
-                ToolStripMenuItem pin = new ToolStripMenuItem("Pin all");
+                ToolStripMenuItem pin = new ToolStripMenuItem("Add to favourites");
                 pin.Click += delegate { SetPinnedBulk(sets, true); };
                 m.Items.Add(pin);
             }
             if (anyPinned)
             {
-                ToolStripMenuItem unpin = new ToolStripMenuItem("Unpin all");
+                ToolStripMenuItem unpin = new ToolStripMenuItem("Remove from favourites");
                 unpin.Click += delegate { SetPinnedBulk(sets, false); };
                 m.Items.Add(unpin);
             }
@@ -3946,7 +3981,7 @@ namespace AbletonManager
             m.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem pin = new ToolStripMenuItem(
-                HomeStore.IsPinned(s.Path) ? "Unpin" : "Pin project");
+                HomeStore.IsPinned(s.Path) ? "Remove from favourites" : "Add to favourites");
             pin.Checked = HomeStore.IsPinned(s.Path);
             pin.ShortcutKeyDisplayString = "Q";
             pin.Click += delegate { TogglePinAndRefresh(s); };
@@ -4512,7 +4547,9 @@ namespace AbletonManager
             if (_scanning) { _rescanPending = true; return; }
             if (_settings.Roots.Count == 0)
             {
-                Status("No folders to scan yet — click the folder button at the top or press Shift+F.");
+                // The empty tab says it, with the button (see _setsEmpty).
+                Status("");
+                LayoutAll();
                 return;
             }
 
@@ -4522,6 +4559,7 @@ namespace AbletonManager
             _scanDone = 0; _scanTotal = 0;
             _cancel = new CancellationTokenSource();
             Status("Scanning…");
+            if (_setsEmpty.Visible) LayoutAll();
             Invalidate();
 
             CancellationToken token = _cancel.Token;

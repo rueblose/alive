@@ -60,6 +60,45 @@ namespace AbletonManager
 
         protected int Sc(int v) { return Theme.Sc(v); }
 
+        /// <summary>The window is being walked with Tab — from the first Tab to the next click.
+        /// Only then a button shows the focus and takes Space and Enter: the focus lands on
+        /// something in every window that opens, and a ring there would mean nothing.</summary>
+        public bool KeyNav { get; private set; }
+
+        protected override bool ProcessTabKey(bool forward)
+        {
+            KeyNav = true;
+            Control was = ActiveControl;
+            bool moved = base.ProcessTabKey(forward);
+            if (was != null) was.Invalidate();
+            if (ActiveControl != null) { ActiveControl.Invalidate(); FocusShown(ActiveControl); }
+            return moved;
+        }
+
+        /// <summary>Tab has come to this control: a window that scrolls brings it into
+        /// sight.</summary>
+        protected virtual void FocusShown(Control c) { }
+
+        void EndKeyNav()
+        {
+            if (!KeyNav) return;
+            KeyNav = false;
+            if (ActiveControl != null) ActiveControl.Invalidate();
+        }
+
+        // A click anywhere in the window, a child control included, reaches it as this.
+        const int WM_PARENTNOTIFY = 0x0210, WM_LBUTTONDOWN = 0x0201;
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (KeyNav)
+            {
+                GlassControl c = ActiveControl as GlassControl;
+                if (c != null && c.OnNavKey(keyData)) return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         const int CS_DROPSHADOW  = 0x00020000;   // class style
         const int WS_MINIMIZEBOX = 0x00020000;   // window style — the same number, a different field
 
@@ -234,6 +273,9 @@ namespace AbletonManager
             // A dialog can be the owner of another dialog — in that case the system beep is
             // caught here exactly as it is on the main window.
             if (Chrome.SwallowBlockedClick(ref m)) return;
+
+            if (m.Msg == WM_LBUTTONDOWN
+                || (m.Msg == WM_PARENTNOTIFY && (m.WParam.ToInt64() & 0xFFFF) == WM_LBUTTONDOWN)) EndKeyNav();
 
             base.WndProc(ref m);
             if (m.Msg != 0x0084 || (int)m.Result != 1) return;

@@ -147,6 +147,7 @@ namespace AbletonManager.Nebula
             _cloud.OpenRequested += delegate { RevealSelected(); };
 
             _detail.Index = _index;
+            _detail.EmptyHint = "Click a dot to see it here";
             _arrangements = new ArrangementLoader(this);
             _arrangements.Ready += _detail.OnArrangement;
             _detail.Loader = _arrangements;
@@ -786,9 +787,15 @@ namespace AbletonManager.Nebula
                      ? "Scanning " + _scanDone + " / " + _scanTotal
                      : "Looking for sets… " + _scanDone;
 
-            string s = Chrome.Plural(_cloud.Sets.Count, "project");
-            if (_weighing) s += "  ·  weighing project folders…";
-            s += "   ·   drag — rotate   ·   wheel — zoom   ·   right drag — pan   ·   double click — open folder";
+            string s = Chrome.Plural(_cloud.Sets.Count, "set");
+            if (_weighing) s += "   ·   weighing project folders…";
+            // Whole hints only, as many as fit: the last one used to break off in the middle.
+            foreach (string hint in new string[] { "drag to rotate", "wheel to zoom", "right drag to pan", "double click to open" })
+            {
+                string more = s + "   ·   " + hint;
+                if (TextRenderer.MeasureText(more, Theme.FLabel).Width > _rStatus.Width) break;
+                s = more;
+            }
             return s;
         }
 

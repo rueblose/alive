@@ -66,7 +66,7 @@ namespace AbletonManager
 
         /// <summary>
         /// Conditions apply live: the window covers the list it filters, and without a live
-        /// response filters had to be set blind. The button at the bottom is now simply "OK" —
+        /// response filters had to be set blind. The button at the bottom is now simply "Done" —
         /// close, not "apply".
         /// </summary>
         public event Action Changed;
@@ -196,13 +196,13 @@ namespace AbletonManager
             _reset.FitToText(18);
             Controls.Add(_reset);
 
-            _apply.Text = "OK";
+            _apply.Text = "Done";
             _apply.Primary = true;
             _apply.Click += delegate { DialogResult = DialogResult.OK; Close(); };
             _apply.FitToText(18);
             Controls.Add(_apply);
 
-            // Exactly one width for both buttons: "OK" is shorter than "Reset" and came out
+            // Exactly one width for both buttons: "Done" is shorter than "Reset" and came out
             // noticeably narrower on its own text — the pair read as accidental rather than as
             // a pair.
             int pairW = Math.Max(_reset.Width, _apply.Width);

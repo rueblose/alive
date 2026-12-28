@@ -358,7 +358,7 @@ namespace AbletonManager
                 Todo t = Items[i];
                 Rectangle r = RowRect(i);
                 Chrome.PaintTick(g, new Rectangle(Sc(1), r.Y + (r.Height - box) / 2, box, box), t.Done,
-                                 i == _hot && !_hotCross, Theme.Bg, Theme.Dpi);
+                                 i == _hot && !_hotCross, Theme.Bg);
                 if (t.Done && _strike == null) _strike = new Font(Theme.FBody, Theme.FBody.Style | FontStyle.Strikeout);
                 Chrome.DrawText(g, t.Text, t.Done ? _strike : Theme.FBody,
                                 new Rectangle(Sc(20), r.Y, r.Width - Sc(20) - Math.Max(Sc(30), k == 0 ? partW : 0), r.Height),

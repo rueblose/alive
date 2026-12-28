@@ -241,7 +241,7 @@ namespace AbletonManager
             if (p.Y < HeaderHeight)
             {
                 if (OnHeaderPin(p))
-                    Tips.Zone(this, PinRect(0, HeaderHeight), PinnedFirst ? "Pinned are shown first" : "Show pinned first", "");
+                    Tips.Zone(this, PinRect(0, HeaderHeight), PinnedFirst ? "Favourites are shown first" : "Show favourites first", "");
                 else Tips.Hide(this);
                 return;
             }
@@ -2036,7 +2036,10 @@ namespace AbletonManager
 
         void PaintFadingBar(Graphics g, Rectangle bar, ScrollFade fade, bool dragging, bool vertical)
         {
-            Chrome.PaintFadingBar(g, bar, dragging ? 1f : fade.Alpha, dragging ? 1f : fade.Thick, vertical, Sc(4));
+            // The horizontal bar never goes out: rows past the bottom are expected in any list,
+            // columns past the edge are not, and nothing else says they are there.
+            float alpha = dragging ? 1f : vertical ? fade.Alpha : Math.Max(0.6f, fade.Alpha);
+            Chrome.PaintFadingBar(g, bar, alpha, dragging ? 1f : fade.Thick, vertical, Sc(4));
         }
 
         void PaintCell(Graphics g, int[] widths, int topAnim, int rowH, float entrance, bool dim, bool bright, RowData row, int c, bool countHot, int rowIndex)
@@ -2061,7 +2064,10 @@ namespace AbletonManager
             int maxRight = Width - PadRight;
             int cellX = x + indent;
             int cellW = Math.Max(0, widths[c] - Sc(10) - indent);
-            if (cellX + cellW > maxRight) cellW = Math.Max(0, maxRight - cellX);
+            // A column that goes on past the edge keeps its width and is cut by the edge itself:
+            // squeezed into what is left of it, "Tags" came out as "T.." and a pill as three dots.
+            TextFormatFlags cut = CutBy(cellX + cellW);
+            if (c == 0 && cellX + cellW > maxRight) cellW = Math.Max(0, maxRight - cellX);
             if (cellW <= 0 && cellX >= maxRight) return;
 
             // The row's glyph stands before the name and takes its room from it.
@@ -2080,7 +2086,7 @@ namespace AbletonManager
             // but a mouse hit has to be cut off by us.
             if (col.Chips)
                 PaintChips(g, cr, row.Cells[c], color, rowIndex, rowIndex == _hot, rowIndex == _tagsHot,
-                           c >= 1 ? LeftX + widths[0] : 0);
+                           c >= 1 ? LeftX + widths[0] : 0, cut);
             else
             {
                 string cellText = row.Cells[c];
@@ -2129,7 +2135,7 @@ namespace AbletonManager
                 else
                 {
                     string text = col.PathEllipsis ? FitPath(row.Cells[c], f, cr.Width) : row.Cells[c];
-                    Chrome.DrawText(g, text, f, cr, color, col.Right ? Chrome.CellRight : Chrome.CellLeft);
+                    Chrome.DrawText(g, text, f, cr, color, (col.Right ? Chrome.CellRight : Chrome.CellLeft) | cut);
                 }
             }
         }
@@ -2217,8 +2223,16 @@ namespace AbletonManager
             int x = ColX(widths, col);
             int maxRight = Width - PadRight;
             int w = Math.Max(0, widths[col] - Sc(10));
-            if (x + w > maxRight) w = Math.Max(0, maxRight - x);
+            if (col == 0 && x + w > maxRight) w = Math.Max(0, maxRight - x);
             return new Rectangle(x, top, w, rowH);
+        }
+
+        /// <summary>What to add to the text flags of something that ends at right: past the edge
+        /// of the list the clip has to do the cutting, and TextRenderer looks at the clip only
+        /// when it is asked to.</summary>
+        TextFormatFlags CutBy(int right)
+        {
+            return right > Width - PadRight ? TextFormatFlags.PreserveGraphicsClipping : 0;
         }
 
         /// <summary>A square checkbox in the gutter to the left of the first column.</summary>
@@ -2292,7 +2306,7 @@ namespace AbletonManager
         const string AddTagsLabel = "Add tags";
 
         void PaintChips(Graphics g, Rectangle cell, string joined, Color textColor,
-                        int rowIndex, bool rowHot, bool hot, int clipLeft)
+                        int rowIndex, bool rowHot, bool hot, int clipLeft, TextFormatFlags cut)
         {
             // A smaller type size than the rest of the row's text: at eleven the pills come out
             // 21 px, two lanes eat almost the whole row, and the pills of neighbouring rows end
@@ -2338,7 +2352,7 @@ namespace AbletonManager
                 // box.
                 Chrome.DrawText(g, AddTagsLabel, f,
                                 new Rectangle(cell.X + icon + iconGap, hintY + Chrome.PillTop(g, f, h), textW, h),
-                                ink, Chrome.PillText);
+                                ink, Chrome.PillText | cut);
                 RememberTags(rowIndex, new Rectangle(cell.X - Sc(3), cell.Y, hintW + Sc(6), cell.Height), clipLeft);
                 return;
             }
@@ -2378,7 +2392,7 @@ namespace AbletonManager
                     Theme.FillRound(g, chip, h / 2f, fill);
                     Chrome.DrawText(g, tags[next], f,
                                     new Rectangle(chip.X, chip.Y + textTop, chip.Width, chip.Height),
-                                    chipInk, Chrome.PillText);
+                                    chipInk, Chrome.PillText | cut);
                     x += chipW[next] + gap;
                     next++;
                 }
@@ -2417,7 +2431,8 @@ namespace AbletonManager
             // The coloured strip at the right edge is gone: the text itself is already
             // coloured, and the strip only doubled the same message in the rightmost column.
             Chrome.DrawText(g, m.Text, Theme.FBody, new Rectangle(slot.Left, top + yOffset, slot.Width, rowH),
-                            entrance < 1.0f ? Theme.Interpolate(Theme.Bg, m.Color, entrance) : m.Color, Chrome.CellRight);
+                            entrance < 1.0f ? Theme.Interpolate(Theme.Bg, m.Color, entrance) : m.Color,
+                            Chrome.CellRight | CutBy(slot.Right));
         }
 
         void PaintHeader(Graphics g, int[] widths)
@@ -2513,7 +2528,7 @@ namespace AbletonManager
             if (c == _dragCol) ink = Color.FromArgb(ink.A / 3, ink);
 
             Chrome.DrawText(g, col.Title, Theme.FLabel, hr, ink,
-                            col.Right ? Chrome.CellRight : Chrome.CellLeft);
+                            (col.Right ? Chrome.CellRight : Chrome.CellLeft) | CutBy(ColSlot(widths, 0, HeaderHeight, c).Right));
         }
 
         /// <summary>

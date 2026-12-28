@@ -130,7 +130,7 @@ plays the render lying next to the set; you can pick which file counts as the ma
 
 <img src="docs/img/stat.png" alt="Stat — the whole library as a point cloud">
 
-Your whole library as a cloud of dots, one per project. You choose what the axes, the dot size and
+Your whole library as a cloud of dots, one per set. You choose what the axes, the dot size and
 the colour show: tempo, number of tracks, year, and so on.
 
 ### Settings
@@ -170,7 +170,7 @@ Needs **.NET Framework 4.7+**, which comes with Windows 11 and with Windows 10 s
 | `Ctrl 1` … `Ctrl 4` | Home / Sets / Plugins / Samples | `Shift Enter` | Show in Explorer |
 | `F` | Filters | `Space` | Play render or sample |
 | `Shift F` | Scan folders | `Ctrl Space` | Arrangement preview |
-| `Ctrl F` | Search | `Q` | Pin set |
+| `Ctrl F` | Search | `Q` | Add to favourites |
 | `Ctrl K` | Search everything | `Ctrl T` | Tags and notes |
 | `Ctrl ,` | Settings | `Ctrl Z` / `Ctrl Shift Z` | Undo / redo |
 | `F11` / `Ctrl M` | Maximize / minimize | `Ctrl R` | Rescue a set |

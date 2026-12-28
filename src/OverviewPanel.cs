@@ -59,7 +59,6 @@ namespace AbletonManager
         // ------------------------------------------------------------------ sizes
 
         const int CardGap = 8;
-        const int Cols = 4;        // tiles per row
         const int CellGap = 3;     // between calendar cells
         const int CellMax = 14;
 
@@ -193,15 +192,26 @@ namespace AbletonManager
             return Bounds.Bottom;
         }
 
+        string _footer = "";
+
         int LayoutCards(int w, int y)
         {
             Stats st = Ensure();
 
-            string[] labels = { "Active days", "Streak", "Record", "Peak hour" };
-            string[] values =
+            List<string> labels = new List<string> { "Active days", "Streak", "Record", "Peak hour" };
+            List<string> values = new List<string>
             {
                 Num(st.ActiveDays), Days(st.Streak), Days(st.Record), Hour(st.PeakHour),
             };
+            // The weight of the library is one more number, so it stands among them. Under the
+            // calendar it looked like a caption of the calendar. Only where five do not fit it
+            // goes back there: cut cards ("Active d…") are worse.
+            int need = Sc(24) + Math.Max(TextRenderer.MeasureText("Active days", Theme.FBadge).Width,
+                                         TextRenderer.MeasureText("365 days", FValue).Width);
+            _footer = "";
+            if (st.Disk > 0 && (w - Sc(CardGap) * 4) / 5 >= need) { labels.Add("On disk"); values.Add(Bytes(st.Disk)); }
+            else if (st.Disk > 0) _footer = Bytes(st.Disk) + " on disk";
+            int cols = labels.Count;
 
             int gap = Sc(CardGap);
             int ch = CardHeight;
@@ -209,18 +219,16 @@ namespace AbletonManager
             // The bounds are counted from the edge rather than as "tile width × number": with
             // integer division the last tile would swallow the remainder, and its right edge
             // would fall a couple of pixels short of the end of the calendar.
-            for (int i = 0; i < labels.Length; i++)
+            for (int i = 0; i < cols; i++)
             {
-                int col = i % Cols;
-                int x = col * (w + gap) / Cols;
-                int right = (col + 1) * (w + gap) / Cols - gap;
-                _cards.Add(new Rectangle(x, y + (i / Cols) * (ch + gap), right - x, ch));
+                int x = i * (w + gap) / cols;
+                int right = (i + 1) * (w + gap) / cols - gap;
+                _cards.Add(new Rectangle(x, y, right - x, ch));
                 _cardLabel.Add(labels[i]);
                 _cardValue.Add(values[i]);
             }
 
-            int rows = (labels.Length + Cols - 1) / Cols;
-            return y + rows * ch + (rows - 1) * gap;
+            return y + ch;
         }
 
         /// <summary>
@@ -284,8 +292,10 @@ namespace AbletonManager
 
             for (int i = 0; i < _cards.Count; i++) PaintCard(g, owner, Shift(_cards[i], dy), i);
             PaintGrid(g, dy);
-            Chrome.DrawText(g, _hover.Length > 0 ? _hover : Footer(), Theme.FLabel,
-                            Shift(_splash, dy), Theme.TextDim, Chrome.CellLeft);
+            // The line under the calendar is the day under the cursor.
+            string line = _hover.Length > 0 ? _hover : _footer;
+            if (line.Length > 0)
+                Chrome.DrawText(g, line, Theme.FLabel, Shift(_splash, dy), Theme.TextDim, Chrome.CellLeft);
             PaintSide(g, owner, dy);
         }
 
@@ -560,7 +570,7 @@ namespace AbletonManager
 
         // ------------------------------------------------------------- formatting
 
-        static string Days(int n) { return n == 0 ? "—" : n + "d"; }
+        static string Days(int n) { return n == 0 ? "—" : Chrome.Plural(n, "day"); }
 
         /// <summary>
         /// The date is always in English: the whole interface is English, and ToString without
@@ -584,17 +594,6 @@ namespace AbletonManager
             if (b >= 1L << 30) return (b / (double)(1L << 30)).ToString("0") + " GB";
             if (b >= 1L << 20) return (b / (double)(1L << 20)).ToString("0") + " MB";
             return b / 1024 + " KB";
-        }
-
-        /// <summary>
-        /// The line under the calendar: the weight of the library. The tiles no longer show it,
-        /// while it takes up the spot under the cursor anyway — the day from the calendar
-        /// appears there.
-        /// </summary>
-        string Footer()
-        {
-            Stats s = Ensure();
-            return s.Disk > 0 ? Bytes(s.Disk) + " on disk" : "";
         }
 
         public void Dispose()

@@ -420,6 +420,8 @@ namespace AbletonManager
         {
             if (bytes >= 1073741824L)
                 return (bytes / 1073741824.0).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
+            if (bytes < 1048576L)
+                return (bytes <= 0 ? 0 : Math.Max(1L, bytes / 1024)).ToString(CultureInfo.InvariantCulture) + " KB";
             return (bytes / 1048576.0).ToString("0", CultureInfo.InvariantCulture) + " MB";
         }
 

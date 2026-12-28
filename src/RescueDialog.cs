@@ -72,11 +72,11 @@ namespace AbletonManager
             _list.Changed += delegate { UpdateButtons(); };
             Controls.Add(_list);
 
-            // A tick next to a plugin means "stays enabled" (see PluginCheckList), so "All Off"
-            // clears every tick and "All On" sets them all — the buttons are named after the
+            // A tick next to a plugin means "stays enabled" (see PluginCheckList), so "All off"
+            // clears every tick and "All on" sets them all — the buttons are named after the
             // result, not after what they do to the ticks.
-            Quick(_all, "All Off", delegate { _list.CheckAll(false); });
-            Quick(_none, "All On", delegate { _list.CheckAll(true); });
+            Quick(_all, "All off", delegate { _list.CheckAll(false); });
+            Quick(_none, "All on", delegate { _list.CheckAll(true); });
             Quick(_suggested, "Suggested", delegate { _list.SetDisabled(_s.Suggest()); });
 
             _rescued.Text = "Save rescued copy";
@@ -95,7 +95,7 @@ namespace AbletonManager
             _poll.Start();
 
             // It opens with every box ticked — nothing is disabled yet until a person unticks
-            // one themselves or presses "All Off"/"Suggested". Putting Suggest() in here
+            // one themselves or presses "All off"/"Suggested". Putting Suggest() in here
             // automatically would mean preparing the probe for them straight away — and the
             // decision of what to try first has to be a visible, reversible action rather than
             // the window's starting state.
@@ -144,7 +144,7 @@ namespace AbletonManager
             if (_s.History == null)
             {
                 _status = "Live's log has no record of this set. Untick a plugin to test it, "
-                            + "or click “All Off” to disable everything at once.";
+                            + "or click “All off” to disable everything at once.";
                 return;
             }
 
@@ -427,7 +427,7 @@ namespace AbletonManager
                 b.SetBounds(qx, qy, b.Width, Sc(26));
                 qx -= Sc(6);
             }
-            // Air between the row of buttons (All Off / All On / Suggested) and the list:
+            // Air between the row of buttons (All off / All on / Suggested) and the list:
             // without it the buttons sit flush against the table and read as a column header
             // that is not there.
             y += Sc(26) + Sc(16);

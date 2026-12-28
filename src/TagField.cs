@@ -22,7 +22,11 @@ namespace AbletonManager
         readonly List<Rectangle> _chips = new List<Rectangle>();
         int _hotChip = -1;
 
-        protected override float PillRadius { get { return Sc(12); } }
+        // One row of values is a pill like the fields beside it; grown to several rows, half the
+        // height would make a lozenge of it.
+        float Radius { get { return Math.Min(Height / 2f, Sc(Theme.ControlH) / 2f); } }
+
+        protected override float PillRadius { get { return Radius; } }
 
         public TagField()
         {
@@ -30,7 +34,7 @@ namespace AbletonManager
             // On FLabel the text was clipped inside a narrow pill — one font size down it is
             // guaranteed to fit together with the cross.
             Font = Theme.FBadge;
-            Height = 34;
+            Height = Sc(Theme.ControlH);
         }
 
         public void SetOptions(IEnumerable<string> options)
@@ -53,7 +57,7 @@ namespace AbletonManager
         string Label(int i) { return i >= 0 && i < Options.Count ? Options[i] : ""; }
 
         int ChipH { get { return Sc(24); } }
-        int Pad { get { return Sc(6); } }
+        int Pad { get { return (Sc(Theme.ControlH) - ChipH) / 2; } }
         int Gap { get { return Sc(5); } }
 
         // A text inset from the pill's edge and a separate zone for the cross on the right —
@@ -85,7 +89,7 @@ namespace AbletonManager
                 _chips.Add(new Rectangle(x, y, w, ChipH));
                 x += w + Gap;
             }
-            return Math.Max(Sc(34), y + ChipH + Pad);
+            return Math.Max(Sc(Theme.ControlH), y + ChipH + Pad);
         }
 
         protected override void OnResize(EventArgs e) { Relayout(); base.OnResize(e); }
@@ -124,6 +128,13 @@ namespace AbletonManager
                 return;
             }
             ShowMenu();
+        }
+
+        public override bool OnNavKey(Keys key)
+        {
+            if (!(IsPress(key) || key == Keys.Down)) return false;
+            ShowMenu();
+            return true;
         }
 
         void ShowMenu()
@@ -175,11 +186,14 @@ namespace AbletonManager
 
             if (_chips.Count != Selected.Count) Relayout();
 
-            RectangleF r = new RectangleF(0, 0, Width, Height);
-            Theme.PaintGlassSurface(this, g, r, Sc(12), Hot ? Theme.GlassSurfaceHotAlpha : Theme.GlassSurfaceAlpha);
+            // The same sunken pill as the fields for numbers and dates (see FieldBox): in one
+            // window with them a raised one read as a button.
+            RectangleF r = new RectangleF(0, Sc(1), Width, Height - Sc(1) * 2);
+            Theme.FillRound(g, r, Radius, Theme.Sunken);
+            if (Hot) Theme.FillRound(g, r, Radius, Theme.Ink(0x0C));
 
             if (Selected.Count == 0)
-                Chrome.DrawText(g, Placeholder, Font,
+                Chrome.DrawText(g, Placeholder, Theme.FButton,
                     new Rectangle(Sc(16), 0, Width - Sc(40), Height), Theme.TextDim, Chrome.Left);
 
             for (int i = 0; i < _chips.Count && i < Selected.Count; i++)
@@ -204,7 +218,8 @@ namespace AbletonManager
                 }
             }
 
-            Chrome.Chevron(g, Width - Sc(17), Sc(18), Sc(6), Theme.TextDim);
+            Chrome.Chevron(g, Width - Sc(17), Sc(Theme.ControlH) / 2f, Sc(6), Theme.TextDim);
+            PaintFocus(g, r, Radius, false);
         }
     }
 }

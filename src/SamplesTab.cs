@@ -50,7 +50,8 @@ namespace AbletonManager
         const int SearchCap = 5000;
         int _sampleMatches;
 
-        readonly SamplesEmpty _samplesEmpty = new SamplesEmpty();
+        readonly FoldersEmpty _samplesEmpty = new FoldersEmpty("No sample folders yet",
+            "Point Alive at your sample folders, or take the ones Live already knows.", true);
 
         // The preview: a player of its own, not the render player — a sample is heard, not
         // listened to. Selecting a sample plays it (see AuditionSelection).
@@ -126,6 +127,10 @@ namespace AbletonManager
             _samplesEmpty.ChooseFolders += delegate { EditFolders(true, false); };
             _samplesEmpty.Visible = false;
             Controls.Add(_samplesEmpty);
+
+            _setsEmpty.ChooseFolders += delegate { EditFolders(false, false); };
+            _setsEmpty.Visible = false;
+            Controls.Add(_setsEmpty);
 
             _previewTimer.Interval = 50;
             _previewTimer.Tick += delegate { PreviewTick(); };
@@ -511,7 +516,6 @@ namespace AbletonManager
         internal static string SampleSize(long bytes)
         {
             if (bytes <= 0) return "";
-            if (bytes < 1024 * 1024) return Math.Max(1L, (long)Math.Round(bytes / 1024.0)).ToString(Inv) + " KB";
             return SizeMB(bytes);
         }
 
@@ -1013,10 +1017,11 @@ namespace AbletonManager
     }
 
     /// <summary>
-    /// The Samples tab before any folder was chosen: what the tab is for and the two ways in.
-    /// Not a dialog — the tab can simply be looked at.
+    /// A tab before any folder was chosen: what the tab is for and the way in. Not a dialog —
+    /// the tab can simply be looked at. Samples can also be taken from the places Live knows;
+    /// projects cannot, it keeps no list of them.
     /// </summary>
-    public sealed class SamplesEmpty : GlassControl
+    public sealed class FoldersEmpty : GlassControl
     {
         readonly GlassButton _fromLive = new GlassButton();
         readonly GlassButton _choose = new GlassButton();
@@ -1024,11 +1029,16 @@ namespace AbletonManager
         public event Action AddFromLive;
         public event Action ChooseFolders;
 
-        const string Title = "No sample folders yet";
-        const string Hint = "Point Alive at your sample folders, or take the ones Live already knows.";
+        string _title, _hint;
+        readonly bool _live;
 
-        public SamplesEmpty()
+        public FoldersEmpty(string title, string hint, bool fromLive)
         {
+            _title = title;
+            _hint = hint;
+            _live = fromLive;
+            _fromLive.Visible = fromLive;
+            _choose.Primary = !fromLive;
             Cursor = Cursors.Default;
             _fromLive.Text = "Add from Live";
             _fromLive.Primary = true;
@@ -1039,6 +1049,14 @@ namespace AbletonManager
             Controls.Add(_choose);
         }
 
+        public void Say(string title, string hint)
+        {
+            if (_title == title && _hint == hint) return;
+            _title = title;
+            _hint = hint;
+            Invalidate();
+        }
+
         int TitleH { get { return TextRenderer.MeasureText("Ayg", Theme.FHead).Height; } }
         int HintH { get { return TextRenderer.MeasureText("Ayg", Theme.FLabel).Height; } }
         int BlockTop { get { return (Height - (TitleH + Sc(10) + HintH + Sc(24) + Sc(Theme.ControlH))) / 2; } }
@@ -1047,13 +1065,13 @@ namespace AbletonManager
         {
             base.OnResize(e);
             _fromLive.FitToText(20);
-            _choose.FitToText(16);
+            _choose.FitToText(_live ? 16 : 20);
             _fromLive.Height = _choose.Height = Sc(Theme.ControlH);
             int gap = Sc(10);
-            int left = (Width - (_fromLive.Width + gap + _choose.Width)) / 2;
+            int left = (Width - ((_live ? _fromLive.Width + gap : 0) + _choose.Width)) / 2;
             int y = BlockTop + TitleH + Sc(10) + HintH + Sc(24);
             _fromLive.Location = new Point(left, y);
-            _choose.Location = new Point(_fromLive.Right + gap, y);
+            _choose.Location = new Point(_live ? _fromLive.Right + gap : left, y);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1062,8 +1080,8 @@ namespace AbletonManager
             Chrome.PaintBase(this, g, e.ClipRectangle, Surface);
             Theme.Smooth(g);
             int top = BlockTop;
-            Chrome.DrawText(g, Title, Theme.FHead, new Rectangle(0, top, Width, TitleH), Theme.Text, Chrome.Center);
-            Chrome.DrawText(g, Hint, Theme.FLabel, new Rectangle(0, top + TitleH + Sc(10), Width, HintH),
+            Chrome.DrawText(g, _title, Theme.FHead, new Rectangle(0, top, Width, TitleH), Theme.Text, Chrome.Center);
+            Chrome.DrawText(g, _hint, Theme.FLabel, new Rectangle(0, top + TitleH + Sc(10), Width, HintH),
                             Theme.TextDim, Chrome.Center);
         }
     }

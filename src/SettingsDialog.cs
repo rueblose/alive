@@ -537,6 +537,11 @@ namespace AbletonManager
             Invalidate(true);
         }
 
+        protected override void FocusShown(Control c)
+        {
+            if (c.Parent == _body) _body.Show(c);
+        }
+
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
@@ -627,7 +632,7 @@ namespace AbletonManager
                  "Plugin source",
                  Folders
                  ? "Direct folder scan (VST2 / VST3 files)."
-                 : "Uses internal database from installed Live versions.");
+                 : "Takes the plugin list from Live itself.");
 
             // The source's child rows: what there is to ask about at all is decided by the row
             // above, so they are indented and on a shared rail — like versions under a set in
@@ -876,6 +881,15 @@ namespace AbletonManager
                 int steps = delta / 120;
                 if (steps == 0) steps = delta > 0 ? 1 : -1;
                 SetScroll(_scroll - steps * Sc(60));
+            }
+
+            /// <summary>Scroll so that this control is in sight, with the line of its caption
+            /// around it.</summary>
+            public void Show(Control c)
+            {
+                int air = Sc(24);
+                if (c.Top < air) SetScroll(_scroll + c.Top - air);
+                else if (c.Bottom > Height - air) SetScroll(_scroll + c.Bottom - Height + air);
             }
 
             void SetScroll(int v)

@@ -190,7 +190,7 @@ namespace AbletonManager
 
                 // The subtitle is pinned to the heading's baseline rather than to its top.
                 int subH = LineH(Theme.FLabel);
-                Chrome.DrawText(g, "Keyboard Shortcuts", Theme.FLabel,
+                Chrome.DrawText(g, "Keyboard shortcuts", Theme.FLabel,
                                 new Rectangle(x + titleSize.Width + Sc(12), top + titleH - subH - Sc(2),
                                               innerW - titleSize.Width - Sc(12), subH),
                                 Theme.TextDim, Line1);
@@ -491,7 +491,7 @@ namespace AbletonManager
                 Key("Shift Enter", "Show set in Explorer"),
                 Key("Space", "Play or pause audio render"),
                 Key("Ctrl Space", "Open or close set preview"),
-                Key("Q", "Pin or unpin selected set"),
+                Key("Q", "Add to or remove from favourites"),
                 Key("Ctrl T", "Edit set tags, to-dos and notes"),
                 Key("Ctrl Z", "Undo a change to tags, to-dos, notes or stars"),
                 Key("Ctrl Shift Z", "Redo it"),

@@ -167,7 +167,7 @@ namespace AbletonManager
             _list.RowRightClicked += OnRowMenu;
             Controls.Add(_list);
 
-            _pin.Text = "Set as Preview";
+            _pin.Text = "Set as preview";
             _pin.FitToText(18);
             _pin.Click += delegate { PinSelected(); };
             Controls.Add(_pin);
@@ -591,7 +591,7 @@ namespace AbletonManager
             m.Items.Add(play);
 
             ToolStripMenuItem pin = new ToolStripMenuItem(
-                f.Pinned ? "Clear preview" : "Set as Preview");
+                f.Pinned ? "Clear preview" : "Set as preview");
             pin.Checked = f.Pinned;
             pin.Click += delegate { Pin(f); };
             m.Items.Add(pin);
@@ -1013,7 +1013,7 @@ namespace AbletonManager
 
         public event EventHandler ValueChanged;
 
-        public VolumeSlider() { Cursor = Cursors.Hand; Height = Theme.ControlH; }
+        public VolumeSlider() { Cursor = Cursors.Hand; Height = Sc(Theme.ControlH); }
 
         public float Value
         {

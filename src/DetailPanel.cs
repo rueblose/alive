@@ -98,6 +98,9 @@ namespace AbletonManager
             return Pad + box;
         }
 
+        /// <summary>Where to pick a set: the map has no list beside it.</summary>
+        public string EmptyHint = "Pick one from the list";
+
         /// <summary>The arrow and a dim title on one line of 28; registers the hit target and
         /// returns the y under the line.</summary>
         int FoldHead(Graphics g, string key, string title, int y, int w)
@@ -358,6 +361,7 @@ namespace AbletonManager
         /// projects show up" was exactly that.
         /// </summary>
         readonly List<SetEntry> _users = new List<SetEntry>();
+        readonly List<int> _userMore = new List<int>();
 
         public void ShowPlugin(PluginStat p)
         {
@@ -382,9 +386,37 @@ namespace AbletonManager
                     foreach (string n in s.Plugins)
                         if (string.Equals(n, p.Name, StringComparison.OrdinalIgnoreCase))
                         { _users.Add(s); break; }
+            GroupUsers();
 
             ApplyAction();
             Invalidate();
+        }
+
+        /// <summary>
+        /// One row per project, like the Sets table: the newest version and how many more of it
+        /// use the plugin. Every version on a row of its own filled the panel with one and the
+        /// same name. Counted apart from SetEntry.CollapsedCount: that one belongs to the table.
+        /// </summary>
+        void GroupUsers()
+        {
+            _userMore.Clear();
+            Dictionary<string, int> at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            List<SetEntry> heads = new List<SetEntry>();
+            foreach (SetEntry s in _users)
+            {
+                int i;
+                if (!at.TryGetValue(s.Directory ?? "", out i))
+                {
+                    at[s.Directory ?? ""] = heads.Count;
+                    heads.Add(s);
+                    _userMore.Add(0);
+                    continue;
+                }
+                if (s.Modified > heads[i].Modified) heads[i] = s;
+                _userMore[i]++;
+            }
+            _users.Clear();
+            _users.AddRange(heads);
         }
 
         /// <summary>A folder of the sample library: its numbers and copies, its use by month,
@@ -582,7 +614,7 @@ namespace AbletonManager
         /// <summary>
         /// Secondary actions as a popup rising from the button, exactly where the separate
         /// pills used to stand. The set of them depends on whether the set is already shown in
-        /// the list on the left: there "Show in List", otherwise mending and collecting.
+        /// the list on the left: there "Show in list", otherwise mending and collecting.
         /// </summary>
         void ShowActionMenu()
         {
@@ -597,7 +629,7 @@ namespace AbletonManager
             ContextMenuStrip m = DarkMenu.Create();
             if (_showInListRequested != null)
             {
-                ToolStripMenuItem show = new ToolStripMenuItem("Show in List");
+                ToolStripMenuItem show = new ToolStripMenuItem("Show in list");
                 show.Click += delegate { if (_showInListRequested != null) _showInListRequested(); };
                 m.Items.Add(show);
             }
@@ -942,7 +974,7 @@ namespace AbletonManager
 
             if (_set == null)
             {
-                PaintEmpty(g, Pad, w, "No set selected", "Pick one from the list");
+                PaintEmpty(g, Pad, w, "No set selected", EmptyHint);
                 return;
             }
 
@@ -962,13 +994,13 @@ namespace AbletonManager
             // Samples: TotalRefs counts only distinct clip samples (see ProjectIndex), so the
             // number sits in the heading, and the folders of the sample library the set takes
             // from follow under it — a click opens the folder on the Samples tab. A separate
-            // "Files:" heading over one number said little.
+            // "Files" heading over one number said little.
             int samplesY = y;
             string samplesHead = "Samples (" + _set.TotalRefs.ToString("N0", Inv) + ")";
             if (_setFolders != null && _setFolders.Count > 0 && !Folded("samples"))
             {
                 List<KeyValuePair<SampleFolder, int>> folders = _setFolders;
-                y = FoldHead(g, "samples", samplesHead + ":", y, w);
+                y = FoldHead(g, "samples", samplesHead, y, w);
                 y = LinkList(g, "", folders.Count, folders.Count,
                              delegate (int i) { return LibraryTitle(folders[i].Key); },
                              delegate (int i) { return folders[i].Value.ToString("N0", Inv); },
@@ -1145,7 +1177,7 @@ namespace AbletonManager
             int icon = Sc(15);
             int iconOffset = (int)Math.Round(icon * 0.16f);
             int iconLeft = Pad - iconOffset;
-            int textX = Pad + icon - iconOffset * 2 + Sc(6);
+            int textX = Pad + Sc(14) + Sc(8);      // as in the to-dos under it, see Tasks
             int textW = w - (textX - Pad);
             int top = y;
 
@@ -1189,13 +1221,13 @@ namespace AbletonManager
                 y = cy + chipH + Sc(8);
             }
 
-            // The note is a section of the panel just like "Files:" and "Plugins (8):": a dim
+            // The note is a section of the panel just like "Samples (8)" and "Plugins (8)": a dim
             // heading and text under it, in the same type size and on the same left boundary.
             // There is no glyph: the neighbouring sections have none either, and it alone stuck
             // out of the row.
             if (note.Length > 0)
             {
-                y = Line(g, "Note:", Theme.FLabel, _notesHot ? Theme.Text : Theme.TextDim,
+                y = Line(g, "Note", Theme.FLabel, _notesHot ? Theme.Text : Theme.TextDim,
                          Pad, y, w) + Sc(8);
                 y = Wrapped(g, note, Theme.FLabel, Theme.Text, Pad, y, w) + Sc(4);
             }
@@ -1212,7 +1244,7 @@ namespace AbletonManager
             int textX = Pad + box + Sc(8);
             int textW = Math.Max(Sc(40), w - box - Sc(8));
 
-            if (tasks.Count > 0) y = Line(g, "To do:", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
+            if (tasks.Count > 0) y = Line(g, "To do", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
             foreach (Todo t in tasks)
             {
                 int th = TextRenderer.MeasureText(g, t.Text, Theme.FLabel, new Size(textW, int.MaxValue), Chrome.Wrap).Height;
@@ -1221,7 +1253,7 @@ namespace AbletonManager
                 if (!Below(y + rowH))
                 {
                     Rectangle b = new Rectangle(Pad, y + (Math.Min(rowH, Sc(22)) - box) / 2, box, box);
-                    Chrome.PaintTick(g, b, t.Done, hot, Theme.Surface, Theme.Dpi);
+                    Chrome.PaintTick(g, b, t.Done, hot, Theme.Surface);
                     int ty = y + Math.Max(0, (Sc(22) - TextRenderer.MeasureText(g, "Ag", Theme.FLabel).Height) / 2);
                     Chrome.DrawText(g, t.Text, t.Done ? StrikeFont() : Theme.FLabel,
                                     new Rectangle(textX, ty, textW, th),
@@ -1331,7 +1363,7 @@ namespace AbletonManager
 
             if (Folded("versions"))
                 return FoldHead(g, "versions", "Versions (" + all.Count + ")", y, w) + Sc(14);
-            y = FoldHead(g, "versions", "Versions (" + all.Count + "):", y, w) + Sc(4);
+            y = FoldHead(g, "versions", "Versions (" + all.Count + ")", y, w) + Sc(4);
 
             foreach (SetEntry v in all)
             {
@@ -1447,7 +1479,7 @@ namespace AbletonManager
 
             List<SetEntry> users = _users;
 
-            y = Line(g, "Sets" + " (" + p.Sets + "):", Theme.FLabel, Theme.TextDim, pad, y, w) + Sc(8);
+            y = Line(g, "Projects (" + users.Count + ")", Theme.FLabel, Theme.TextDim, pad, y, w) + Sc(8);
             // if (users.Count == 0)
             //     y = Line(g, "not used anywhere — safe to uninstall",
             //              Theme.FLabel, Theme.TextDim, pad, y, w);
@@ -1457,8 +1489,17 @@ namespace AbletonManager
                 if (Below(y + Sc(28))) break;
                 Rectangle rr = new Rectangle(pad, y, w, Sc(28));
                 bool hot = _setRowHot == shown;
-                Chrome.DrawText(g, s.Name, Theme.FLabel, rr, hot ? Theme.Bright : Theme.Text, PanelLeft);
-                if (hot) Underline(g, s.Name, Theme.FLabel, rr, Theme.Bright);
+                Rectangle nr = rr;
+                if (_userMore[shown] > 0)
+                {
+                    string more = "+" + _userMore[shown];
+                    int mw = TextRenderer.MeasureText(more, Theme.FLabel).Width;
+                    int nw = TextRenderer.MeasureText(s.Name, Theme.FLabel).Width;
+                    nr.Width = Math.Min(w - mw - Sc(4), nw);
+                    Chrome.DrawText(g, more, Theme.FLabel, new Rectangle(nr.Right + (nr.Width < nw ? Sc(4) : -Sc(4)), y, mw, rr.Height), Theme.TextDim, PanelLeft);
+                }
+                Chrome.DrawText(g, s.Name, Theme.FLabel, nr, hot ? Theme.Bright : Theme.Text, PanelLeft);
+                if (hot) Underline(g, s.Name, Theme.FLabel, nr, Theme.Bright);
                 _setRowRects.Add(rr);
                 _setRowSets.Add(s);
                 y += Sc(28);
@@ -1530,7 +1571,7 @@ namespace AbletonManager
                 // Ten at most, on purpose: the whole list is the Most used lens. At the right, how
                 // many projects — the reason a sample is in the list.
                 List<SampleFile> top = _topFiles;
-                y = LinkList(g, "Most used (" + u.Used.ToString("N0", Inv) + "):", top.Count, u.Used,
+                y = LinkList(g, "Most used (" + u.Used.ToString("N0", Inv) + ")", top.Count, u.Used,
                              delegate (int i) { return top[i].Name; },
                              delegate (int i) { return _use.Of(top[i]).Projects.ToString("N0", Inv); },
                              delegate (int i)
@@ -1595,7 +1636,7 @@ namespace AbletonManager
             if (_others.Count > 0)
             {
                 List<SampleFile> others = _others;
-                y = LinkList(g, "Copies (" + others.Count.ToString("N0", Inv) + "):", others.Count, others.Count,
+                y = LinkList(g, "Copies (" + others.Count.ToString("N0", Inv) + ")", others.Count, others.Count,
                              delegate (int i) { return SampleIndex.Location(others[i].Folder); },
                              // "used" says which copy the sets take; the path needs the rest of the row.
                              delegate (int i) { return !_unknown && _use.Of(others[i]) != null ? "used" : ""; },
@@ -1705,7 +1746,7 @@ namespace AbletonManager
         {
             int n = _months.Length;
             if (n == 0) return y;
-            y = Line(g, "Projects by month:", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(4);
+            y = Line(g, "Projects by month", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(4);
 
             int peak = 0, peakAt = 0;
             for (int i = 0; i < n; i++) if (_months[i] > peak) { peak = _months[i]; peakAt = i; }
@@ -1787,7 +1828,7 @@ namespace AbletonManager
         int ProjectsList(Graphics g, int y, int w)
         {
             if (_projects.Count == 0) return y;
-            y = Line(g, "Projects (" + _projects.Count.ToString("N0", Inv) + "):", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
+            y = Line(g, "Projects (" + _projects.Count.ToString("N0", Inv) + ")", Theme.FLabel, Theme.TextDim, Pad, y, w) + Sc(8);
             int shown = 0;
             foreach (SetEntry s in _projects)
             {

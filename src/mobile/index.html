@@ -429,7 +429,7 @@
                 ["Folder", p.place || "—"], ["Live", p.live || "—"]];
     $("sheet").innerHTML =
       '<div class="sh-top"><button class="icon" id="back" aria-label="Back">' + I.back + '</button><h2>' + esc(p.name) + '</h2>' +
-      '<button class="icon" id="pin" aria-label="' + (p.pinned ? "Unpin" : "Pin") + '">' + (p.pinned ? I.starOn : I.starOff) + '</button></div>' +
+      '<button class="icon" id="pin" aria-label="' + (p.pinned ? "Remove from favourites" : "Add to favourites") + '">' + (p.pinned ? I.starOn : I.starOff) + '</button></div>' +
       '<div class="sec"><div class="grid">' + grid.map(function (g) { return '<div><b>' + g[0] + '</b>' + esc(g[1]) + '</div>'; }).join("") + '</div>' +
       (p.set && p.set !== p.name ? '<div class="meta" style="margin-top:10px">Newest set: ' + esc(p.set) + '</div>' : "") + '</div>' +
       '<div class="sec"><h3><span>Renders</span></h3>' + rendersHtml(p, rs) + '</div>' +
@@ -484,7 +484,7 @@
     var p = projectById(openId); if (!p) return;
     var t = e.target;
     if (t.closest("#back")) { history.back(); return; }
-    if (t.closest("#pin")) { save(p.id, { pinned: !p.pinned }, p.pinned ? "Unpinned" : "Pinned"); return; }
+    if (t.closest("#pin")) { save(p.id, { pinned: !p.pinned }, p.pinned ? "Removed from favourites" : "Added to favourites"); return; }
     if (t.closest("#addtag")) {
       var tag = prompt("New tag");
       if (tag && tag.trim()) save(p.id, { tags: p.tags.concat([tag.trim()]) });

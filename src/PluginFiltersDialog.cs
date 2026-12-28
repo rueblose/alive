@@ -50,12 +50,12 @@ namespace AbletonManager
         {
             _allStats = allStats ?? new List<PluginStat>();
             _filter.CopyFrom(current);
-            Caption = "Plugin Filters";
+            Caption = "Plugin filters";
             ClientSize = new Size(Sc(740), Sc(540));
 
             _statusInstalled.Text = "Installed";
-            _statusMissing.Text = "Not Installed";
-            _statusOtherFormat.Text = "Other Format";
+            _statusMissing.Text = "Not installed";
+            _statusOtherFormat.Text = "Other format";
 
             _statusInstalled.Checked = _filter.StatusInstalled;
             _statusMissing.Checked = _filter.StatusMissing;
@@ -124,7 +124,7 @@ namespace AbletonManager
             };
             Controls.Add(_reset);
 
-            _apply.Text = "OK";
+            _apply.Text = "Done";
             _apply.Primary = true;
             _apply.Click += delegate
             {
@@ -326,7 +326,7 @@ namespace AbletonManager
                 y = TagRow(_vendorsTag, left, y, contentW) + rowGap;
 
                 // Set count
-                Label("Sets Count", pad, y, labelW);
+                Label("Sets", pad, y, labelW);
                 int numW = Sc(120);
                 _setsMin.SetBounds(left, y, numW, ch);
                 _setsMax.SetBounds(left + numW + Sc(12), y, numW, ch);
