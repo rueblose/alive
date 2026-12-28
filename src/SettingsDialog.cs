@@ -679,7 +679,7 @@ namespace AbletonManager
         /// whether it is actually listening.</summary>
         string MobileStatus()
         {
-            const string what = "Browse projects and listen to renders on a phone on the same Wi-Fi. Read-only: the phone cannot change anything.";
+            const string what = "Browse projects and listen to renders on a phone on the same Wi-Fi. It can change tags, notes, to-dos and favourites, never the project files.";
             if (!_s.MobileOn) return what;
             PhoneStatus st = PhoneStatus.Current(_s);
             if (!st.Running)
