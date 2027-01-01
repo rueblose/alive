@@ -6,14 +6,16 @@
 
 **A fast, portable catalog for your Ableton Live projects, plugins and samples.**
 
-One `.exe`. No installer, no external DLLs, no runtime to download.
+On Windows: one `.exe`. No installer, no external DLLs, no runtime to download.
 
 ![version](https://img.shields.io/badge/version-1.4.0-2ea043)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 ![framework](https://img.shields.io/badge/.NET%20Framework-4.7%2B-512BD4)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-[**Download**](../../releases) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Build](#building-from-source) · [Русский](README.ru.md)
+[**Download for Windows**](../../releases) · [**Download for macOS (unofficial port)**](https://github.com/bassmicrobe/alive-for-mac/releases)
+
+[Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Build](#building-from-source) · [Русский](README.ru.md)
 
 <img src="docs/img/home.png" alt="Alive — home view">
 
@@ -152,6 +154,8 @@ The same window links to this repo and to the developer's Telegram channel,
 
 ## Download
 
+### Windows
+
 Grab the archive from [Releases](../../releases).
 
 1. Unpack it.
@@ -159,6 +163,10 @@ Grab the archive from [Releases](../../releases).
 3. Point it at your Ableton project folders and press **Scan**.
 
 Needs **.NET Framework 4.7+**, which comes with Windows 11 and with Windows 10 since version 1703.
+
+### macOS (unofficial port)
+
+[**Download Alive for Mac**](https://github.com/bassmicrobe/alive-for-mac/releases) for macOS 14+ (Apple Silicon and Intel). The port is independently maintained by [bassmicrobe](https://github.com/bassmicrobe/alive-for-mac).
 
 ---
 
