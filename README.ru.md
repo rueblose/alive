@@ -6,14 +6,16 @@
 
 **Быстрый портативный каталог проектов, плагинов и сэмплов Ableton Live.**
 
-Один `.exe` весом в 0,5 МБ. Без установки. Без внешних DLL.
+На Windows: один `.exe` весом в 0,5 МБ. Без установки. Без внешних DLL.
 
 ![version](https://img.shields.io/badge/version-1.4.0-2ea043)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 ![framework](https://img.shields.io/badge/.NET%20Framework-4.7%2B-512BD4)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-[**Скачать**](../../releases) · [Возможности](#возможности) · [Клавиши](#горячие-клавиши) · [Сборка](#сборка-из-исходников) · [English](README.md)
+[**Скачать для Windows**](../../releases) · [**Скачать для macOS (неофициальный порт)**](https://github.com/bassmicrobe/alive-for-mac/releases)
+
+[Возможности](#возможности) · [Клавиши](#горячие-клавиши) · [Сборка](#сборка-из-исходников) · [English](README.md)
 
 <img src="docs/img/home.png" alt="Alive — главная">
 
@@ -155,6 +157,8 @@ Windows) и масштаб интерфейса (75, 100 или 125% повер�
 
 ## Загрузка
 
+### Windows
+
 Готовый архив — в [Releases](../../releases).
 
 1. Распакуйте архив.
@@ -162,6 +166,10 @@ Windows) и масштаб интерфейса (75, 100 или 125% повер�
 3. Укажите папки с проектами Ableton Live и нажмите **Scan**.
 
 Нужен **.NET Framework 4.7+** — он уже есть в Windows 11 и в Windows 10 начиная с версии 1703.
+
+### macOS (неофициальный порт)
+
+[**Скачать Alive for Mac**](https://github.com/bassmicrobe/alive-for-mac/releases) для macOS 14+ (Apple Silicon и Intel). Это независимый порт от [bassmicrobe](https://github.com/bassmicrobe/alive-for-mac).
 
 ---
 
